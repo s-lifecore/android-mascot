@@ -12,7 +12,6 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.os.SystemClock
 import android.text.TextPaint
-import android.text.TextUtils
 import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.View
@@ -198,7 +197,8 @@ class MascotView(context: Context, private val host: Host) : View(context) {
         if (steps == 6) acc = 0f
         updateNotes(t0, dt, MusicState.singing || isGrooving(t0))
         // 待機中は 1 秒に 30 回だけ描く（電池のため）
-        val active = MusicState.singing || isGrooving(t0) || t0 < hopUntil + 400 || notes.isNotEmpty()
+        val active = MusicState.singing || isGrooving(t0) || t0 < hopUntil + 400 || notes.isNotEmpty() ||
+            MusicState.label != null // 曲名を流しているあいだもなめらかに
         val interval = if (active) 15 else 32
         if (t0 - lastDraw >= interval) {
             lastDraw = t0
@@ -636,24 +636,54 @@ class MascotView(context: Context, private val host: Host) : View(context) {
         }
     }
 
-    /** 頭の上の吹き出し（曲名） */
+    // 曲名が長いときの横スクロール
+    private var labelText: String? = null
+    private var labelSince = 0L
+
+    /**
+     * 頭の上の吹き出し（曲名）。
+     * 収まらないときは、2 秒止まってから左へ流れ、ひと回りしたらまた 2 秒止まる、をくり返す。
+     */
     private fun drawLabel(canvas: Canvas, text: String, headY: Float) {
         labelPaint.textSize = 11f * density
         labelBorder.strokeWidth = density
         val padX = 8f * density
         val maxW = width - padX * 2 - 4 * density
         if (maxW <= 0) return
-        val shown = TextUtils.ellipsize(text, labelPaint, maxW, TextUtils.TruncateAt.END).toString()
-        val tw = labelPaint.measureText(shown)
+        val n = now()
+        if (text != labelText) {
+            labelText = text
+            labelSince = n
+        }
+        val tw = labelPaint.measureText(text)
         val fm = labelPaint.fontMetrics
         val th = fm.descent - fm.ascent
         val boxH = th + 6 * density
         val top = max(2 * density, headY - charHeightPx * 0.2f - boxH)
         val cx = width / 2f
-        rect.set(cx - tw / 2 - padX, top, cx + tw / 2 + padX, top + boxH)
+        val boxW = min(tw, maxW)
+        rect.set(cx - boxW / 2 - padX, top, cx + boxW / 2 + padX, top + boxH)
         canvas.drawRoundRect(rect, boxH / 2, boxH / 2, labelBg)
         canvas.drawRoundRect(rect, boxH / 2, boxH / 2, labelBorder)
-        canvas.drawText(shown, cx - tw / 2, top + 3 * density - fm.ascent, labelPaint)
+        val baseY = top + 3 * density - fm.ascent
+        val left = cx - boxW / 2
+        if (tw <= maxW) {
+            canvas.drawText(text, left, baseY, labelPaint)
+            return
+        }
+
+        // 流す：本文 → すきま → また本文、と続けて描き、ひと回り（本文＋すきま）でもとの位置に戻る
+        val gap = 32f * density
+        val loop = tw + gap
+        val speed = LABEL_SPEED_DP * density // px/秒
+        val cycleMs = LABEL_PAUSE_MS + (loop / speed * 1000f).toLong()
+        val e = (n - labelSince) % cycleMs
+        val offset = if (e < LABEL_PAUSE_MS) 0f else (e - LABEL_PAUSE_MS) / 1000f * speed
+        canvas.save()
+        canvas.clipRect(left, top, left + boxW, top + boxH)
+        canvas.drawText(text, left - offset, baseY, labelPaint)
+        canvas.drawText(text, left - offset + loop, baseY, labelPaint)
+        canvas.restore()
     }
 
     // ---------- 指での操作 ----------
@@ -732,5 +762,8 @@ class MascotView(context: Context, private val host: Host) : View(context) {
         /** キャラの上に空ける高さ（音符・曲名の分。キャラの背の高さに対する割合） */
         const val TOP_ROOM = 0.38f
         const val FOOT_ROOM = 0.05f
+        /** 曲名を流す速さ（dp/秒）と、流す前に止まっている時間 */
+        private const val LABEL_SPEED_DP = 28f
+        private const val LABEL_PAUSE_MS = 2000L
     }
 }
