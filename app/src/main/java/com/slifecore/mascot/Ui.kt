@@ -66,10 +66,23 @@ class Ui(private val context: Context) {
         setPadding(px(16), px(8), px(16), px(8))
         textSize = if (style == Style.PRIMARY) 16f else 14f
         if (style == Style.PRIMARY) setTypeface(typeface, Typeface.BOLD)
-        val (fill, fg, stroke) = when (style) {
-            Style.PRIMARY -> Triple(accent, onAccent, null)
-            Style.TONAL -> Triple(accentSoft, if (isNight) text else accentDark(), null)
-            Style.OUTLINE -> Triple(Color.TRANSPARENT, textSub, line)
+        val fill: Int
+        val fg: Int
+        var stroke: Int? = null
+        when (style) {
+            Style.PRIMARY -> {
+                fill = accent
+                fg = onAccent
+            }
+            Style.TONAL -> {
+                fill = accentSoft
+                fg = if (isNight) this@Ui.text else accentDark()
+            }
+            Style.OUTLINE -> {
+                fill = Color.TRANSPARENT
+                fg = textSub
+                stroke = line
+            }
         }
         val shape = rounded(fill, 999f, stroke)
         val mask = rounded(Color.WHITE, 999f)
