@@ -22,7 +22,7 @@ Android 向けのマスコットアプリです。ほかのアプリの上（`TY
 | `Prefs.kt` | 設定の保存 |
 | `MediaListener.kt` | 通知へのアクセスを許可してもらうためだけの空のサービス（MediaSessionManager に必要） |
 | `MascotTileService.kt` | クイック設定のタイル |
-| `UpdateChecker.kt` | GitHub Releases の新しい版の確認 |
+| `UpdateChecker.kt` | GitHub Releases の新しい版の確認と、更新をすすめる通知・モーダル |
 | `assets/characters/` | キャラ画像と `characters.json`（デスクトップ版からコピー） |
 | `res/raw/test_humming.wav` | テスト用ハミング（自作の合成音） |
 
@@ -42,6 +42,7 @@ Android 向けのマスコットアプリです。ほかのアプリの上（`TY
 - 署名の鍵（`.jks`）やパスワードをリポジトリに入れない。鍵は GitHub の Secrets（`KEYSTORE_BASE64`・`KEYSTORE_PASSWORD`・`KEY_ALIAS`・`KEY_PASSWORD`）に置く
 - 文言は日本語。ユーザー向けの言葉はやさしく短く
 - 版を出すときは `versionCode` を 1 増やし、`versionName` とタグ（`v0.1.1` など）をそろえる
+- commit の1行目は、リリースの説明を通してアプリの更新のお知らせに出る。ユーザーに伝わる日本語で書く
 
 ## ビルドと確認
 

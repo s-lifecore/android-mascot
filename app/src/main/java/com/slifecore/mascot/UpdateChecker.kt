@@ -1,29 +1,50 @@
 package com.slifecore.mascot
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * GitHub Releases に新しい版があるか確かめる。
- * 見つかったら設定画面に「新しい版があります」と出す（ダウンロードと入れ替えは自分で行う）。
+ * GitHub Releases に新しい版があるか確かめて、更新をすすめる。
+ * - 設定画面を開いたとき：モーダル（「あとで」を押すと 1 日は出さない）
+ * - キャラが出ているあいだ：数時間ごとに確かめて、新しい版ごとに 1 回だけ通知
+ * ダウンロードとインストールは、ユーザーが自分で行う（APK を開くと上書き更新される）。
  */
 object UpdateChecker {
     const val REPO_URL = "https://github.com/s-lifecore/android-mascot"
     private const val API = "https://api.github.com/repos/s-lifecore/android-mascot/releases/latest"
-    private const val INTERVAL = 60 * 60 * 1000L // 1 時間に 1 回まで
+    private const val INTERVAL = 60 * 60 * 1000L // GitHub に聞くのは 1 時間に 1 回まで
+    const val SNOOZE = 24 * 60 * 60 * 1000L // 「あとで」を押したら 1 日は出さない
+    private const val CHANNEL = "update"
+    private const val NOTIFY_ID = 2
 
-    data class Info(val version: String, val pageUrl: String, val downloadUrl: String?, val isNewer: Boolean)
+    data class Info(
+        val version: String,
+        val pageUrl: String,
+        val downloadUrl: String?,
+        val notes: String,
+        val isNewer: Boolean,
+    ) {
+        val url: String get() = downloadUrl ?: pageUrl
+    }
 
     private var last: Info? = null
     private var checking = false
 
     fun check(context: Context, onResult: (Info?) -> Unit) {
-        val prefs = Prefs(context)
+        val app = context.applicationContext
+        val prefs = Prefs(app)
         val now = System.currentTimeMillis()
         if (last != null && now - prefs.lastUpdateCheck < INTERVAL) {
             onResult(last)
@@ -45,10 +66,83 @@ object UpdateChecker {
                     last = info
                     prefs.lastUpdateCheck = now
                 }
-                onResult(info)
+                onResult(info ?: last)
             }
         }.start()
     }
+
+    // ---------- モーダル ----------
+
+    /** 設定画面でモーダルを出してよいか（「あとで」から 1 日たっていない版には出さない） */
+    fun shouldShowDialog(context: Context, info: Info): Boolean {
+        if (!info.isNewer) return false
+        val p = Prefs(context)
+        return !(p.snoozedVersion == info.version && System.currentTimeMillis() < p.snoozeUntil)
+    }
+
+    fun snooze(context: Context, info: Info) {
+        val p = Prefs(context)
+        p.snoozedVersion = info.version
+        p.snoozeUntil = System.currentTimeMillis() + SNOOZE
+    }
+
+    // ---------- 通知 ----------
+
+    /** 新しい版が出ていたら、その版について 1 回だけ通知する */
+    fun notifyIfNeeded(context: Context, info: Info?) {
+        if (info == null || !info.isNewer) return
+        val p = Prefs(context)
+        if (p.notifiedVersion == info.version) return
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL, "アップデートのお知らせ", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "新しい版が出たときにお知らせします"
+            },
+        )
+        // 通知を押すと設定画面が開き、そこで更新のモーダルが出る
+        val open = PendingIntent.getActivity(
+            context, 10,
+            Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(MainActivity.EXTRA_SHOW_UPDATE, true),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val download = PendingIntent.getActivity(
+            context, 11,
+            Intent(Intent.ACTION_VIEW, Uri.parse(info.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val n = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_note)
+            .setContentTitle("新しい版（${info.version}）があります")
+            .setContentText("アップデートすると、新しい機能や直したところが使えます")
+            .setStyle(NotificationCompat.BigTextStyle().bigText(notifyText(info)))
+            .setContentIntent(open)
+            .addAction(0, "ダウンロード", download)
+            .setAutoCancel(true)
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(NOTIFY_ID, n)
+            p.notifiedVersion = info.version
+        } catch (e: SecurityException) {
+            // 通知の権限がないときは、設定画面のモーダルでだけお知らせする
+        }
+    }
+
+    private fun notifyText(info: Info): String {
+        val head = "アップデートすると、新しい機能や直したところが使えます。"
+        val notes = shortNotes(info.notes, 4)
+        return if (notes.isBlank()) head else "$head\n$notes"
+    }
+
+    /** リリースの説明を、モーダルや通知に出せる長さにする */
+    fun shortNotes(notes: String, maxLines: Int): String {
+        val lines = notes.lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") && !it.startsWith("**Full") }
+        val shown = lines.take(maxLines).joinToString("\n")
+        return if (lines.size > maxLines) "$shown\n…" else shown
+    }
+
+    // ---------- GitHub ----------
 
     private fun fetch(): Info? {
         val conn = URL(API).openConnection() as HttpURLConnection
@@ -71,7 +165,13 @@ object UpdateChecker {
                     }
                 }
             }
-            return Info(tag, json.optString("html_url", REPO_URL), apk, isNewer(tag, BuildConfig.VERSION_NAME))
+            return Info(
+                version = tag,
+                pageUrl = json.optString("html_url", REPO_URL),
+                downloadUrl = apk,
+                notes = if (json.isNull("body")) "" else json.optString("body", ""),
+                isNewer = isNewer(tag, BuildConfig.VERSION_NAME),
+            )
         } finally {
             conn.disconnect()
         }

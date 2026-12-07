@@ -65,4 +65,17 @@ class Prefs(context: Context) {
     var lastUpdateCheck: Long
         get() = sp.getLong("lastUpdateCheck", 0L)
         set(v) = sp.edit().putLong("lastUpdateCheck", v).apply()
+
+    /** 通知でお知らせ済みの版（同じ版で何度も通知しない） */
+    var notifiedVersion: String?
+        get() = sp.getString("notifiedVersion", null)
+        set(v) = sp.edit().putString("notifiedVersion", v).apply()
+
+    /** モーダルで「あとで」を押した版と、次に出してよい時刻 */
+    var snoozedVersion: String?
+        get() = sp.getString("snoozedVersion", null)
+        set(v) = sp.edit().putString("snoozedVersion", v).apply()
+    var snoozeUntil: Long
+        get() = sp.getLong("snoozeUntil", 0L)
+        set(v) = sp.edit().putLong("snoozeUntil", v).apply()
 }

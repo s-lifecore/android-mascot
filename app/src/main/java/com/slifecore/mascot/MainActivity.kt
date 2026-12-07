@@ -38,6 +38,8 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_AUTO_SHOW = "autoShow"
+        /** 更新の通知から開いたとき（「あとで」を押していても、モーダルを出す） */
+        const val EXTRA_SHOW_UPDATE = "showUpdate"
         private const val REQ_MIC = 10
         private const val REQ_NOTIFY = 11
         private const val ACCENT = 0xFFE0708A.toInt()
@@ -61,6 +63,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var songList: LinearLayout
     private lateinit var stopSongButton: Button
     private lateinit var updateBox: LinearLayout
+    private var updateDialog: AlertDialog? = null
+    private var forceUpdateDialog = false
 
     private val pickSongs = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNullOrEmpty()) return@registerForActivityResult
@@ -82,6 +86,7 @@ class MainActivity : AppCompatActivity() {
         prefs = Prefs(this)
         dp = resources.displayMetrics.density
         setContentView(buildUi())
+        forceUpdateDialog = intent?.getBooleanExtra(EXTRA_SHOW_UPDATE, false) == true
 
         if (intent?.getBooleanExtra(EXTRA_AUTO_SHOW, false) == true) {
             // クイック設定のタイルから：出して、すぐ元の画面に戻る
@@ -92,6 +97,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_SHOW_UPDATE, false)) forceUpdateDialog = true
         if (intent.getBooleanExtra(EXTRA_AUTO_SHOW, false)) {
             MascotService.show(this)
             moveTaskToBack(true)
@@ -104,7 +110,18 @@ class MainActivity : AppCompatActivity() {
         MascotService.send(this, MascotService.ACTION_REFRESH)
         handler.postDelayed({ refreshStatus() }, 150)
         refreshStatus()
-        UpdateChecker.check(this) { info -> renderUpdate(info) }
+        UpdateChecker.check(this) { info ->
+            if (isFinishing || isDestroyed) return@check
+            renderUpdate(info)
+            if (info != null && (forceUpdateDialog || UpdateChecker.shouldShowDialog(this, info))) showUpdateDialog(info)
+            forceUpdateDialog = false
+        }
+    }
+
+    override fun onDestroy() {
+        updateDialog?.dismiss()
+        updateDialog = null
+        super.onDestroy()
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -388,8 +405,27 @@ class MainActivity : AppCompatActivity() {
             setTypeface(typeface, Typeface.BOLD)
             setPadding(0, px(6), 0, 0)
         })
-        updateBox.addView(button("ダウンロードする", small = true) { openUrl(info.downloadUrl ?: info.pageUrl) })
+        updateBox.addView(button("ダウンロードする", small = true) { openUrl(info.url) })
         updateBox.addView(note("ダウンロードした APK を開くと、上書きで更新されます（設定はそのまま残ります）。"))
+    }
+
+    /** 更新をすすめるモーダル */
+    private fun showUpdateDialog(info: UpdateChecker.Info) {
+        if (!info.isNewer || updateDialog?.isShowing == true) return
+        val notes = UpdateChecker.shortNotes(info.notes, 8)
+        val message = buildString {
+            append("いまの版は ${BuildConfig.VERSION_NAME} です。アップデートすると、新しい機能や直したところが使えます。")
+            if (notes.isNotBlank()) append("\n\n変わったところ\n").append(notes)
+            append("\n\nダウンロードした APK を開くと、上書きで更新されます（設定はそのまま残ります）。")
+        }
+        updateDialog = AlertDialog.Builder(this)
+            .setTitle("新しい版（${info.version}）があります")
+            .setMessage(message)
+            .setPositiveButton("ダウンロードする") { _, _ -> openUrl(info.url) }
+            .setNegativeButton("あとで") { _, _ -> UpdateChecker.snooze(this, info) }
+            .setNeutralButton("くわしく") { _, _ -> openUrl(info.pageUrl) }
+            .setOnCancelListener { UpdateChecker.snooze(this, info) }
+            .show()
     }
 
     // ---------- 権限の画面を開く ----------

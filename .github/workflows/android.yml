@@ -17,6 +17,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # 前のタグからの変更を説明に書くため
 
       - uses: actions/setup-java@v4
         with:
@@ -81,6 +83,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" out/*.apk \
-            --title "$GITHUB_REF_NAME" \
-            --notes "APK をダウンロードして開くとインストール（更新）できます。"
+          # 説明：前のタグからの commit の1行目を並べる（アプリの更新のお知らせにも出る）
+          prev=$(git describe --tags --abbrev=0 "${GITHUB_REF_NAME}^" 2>/dev/null || true)
+          range="${prev:+$prev..}$GITHUB_REF_NAME"
+          {
+            git log --no-merges --pretty='- %s' "$range"
+            echo
+            echo "APK をダウンロードして開くとインストール（更新）できます。"
+          } > notes.md
+          cat notes.md
+          gh release create "$GITHUB_REF_NAME" out/*.apk --title "$GITHUB_REF_NAME" --notes-file notes.md

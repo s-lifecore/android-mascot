@@ -421,8 +421,19 @@ class MascotService : Service(), MascotView.Host {
                     updateNotification()
                 }
             }
+            maybeCheckUpdate()
             handler.postDelayed(this, 1000)
         }
+    }
+
+    /** キャラが出ているあいだ、6 時間ごとに新しい版を確かめる（最初は出してから 30 秒後） */
+    private var nextUpdateCheck = SystemClock.uptimeMillis() + 30_000
+
+    private fun maybeCheckUpdate() {
+        val now = SystemClock.uptimeMillis()
+        if (now < nextUpdateCheck) return
+        nextUpdateCheck = now + 6 * 60 * 60 * 1000L
+        UpdateChecker.check(this) { info -> UpdateChecker.notifyIfNeeded(this, info) }
     }
 
     private fun startPolling() {
