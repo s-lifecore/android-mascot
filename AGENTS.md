@@ -18,7 +18,8 @@ Android 向けのマスコットアプリです。ほかのアプリの上（`TY
 | `MascotService.kt` | 常駐サービス。オーバーレイのウィンドウ、通知、一緒に聴くモード、自分の曲の再生 |
 | `MascotView.kt` | キャラの描画と動き（まばたき・口パク・表情・揺れ・音符・吹き出し・タッチ） |
 | `Audio.kt` | `MusicState`（サービス → View の受け渡し）、`AudioMeter`（拍・歌声の検出）、`Analyzer`（Visualizer） |
-| `Characters.kt` | キャラ一覧の読み込みと「今日の子」の選び方 |
+| `Characters.kt` | キャラ一覧の読み込み・並び順・小さな画像と「今日の子」の選び方 |
+| `CharacterImagePicker.kt` | キャラを画像の一覧から選ぶダイアログ |
 | `Prefs.kt` | 設定の保存 |
 | `MediaListener.kt` | 通知へのアクセスを許可してもらうためだけの空のサービス（MediaSessionManager に必要） |
 | `MascotTileService.kt` | クイック設定のタイル |

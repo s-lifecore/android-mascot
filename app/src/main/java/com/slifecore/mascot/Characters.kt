@@ -72,6 +72,33 @@ object Characters {
         return list
     }
 
+    /** グループの並び：女の子 → 男の子 → どうぶつ（知らないグループはそのあと） */
+    private val GROUP_ORDER = listOf("女の子", "男の子", "どうぶつ")
+
+    fun groups(context: Context): List<String> =
+        all(context).map { it.group }.distinct().sortedBy { g ->
+            GROUP_ORDER.indexOf(g).let { if (it < 0) GROUP_ORDER.size else it }
+        }
+
+    /** グループの子を、同じ雰囲気の子が並ぶように名前と番号の順で（「元気な女の子2」は「元気な女の子10」より前） */
+    fun members(context: Context, group: String): List<CharacterInfo> =
+        all(context).filter { it.group == group }.sortedWith(
+            compareBy({ it.label.trimEnd { c -> c.isDigit() } }, { it.label.takeLastWhile { c -> c.isDigit() }.toIntOrNull() ?: 0 }),
+        )
+
+    /** 一覧用の小さな画像（高さが heightPx くらいになるように縮めて読む） */
+    fun loadThumbnail(context: Context, info: CharacterInfo, heightPx: Int): Bitmap? = try {
+        val path = "characters/" + info.file
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.assets.open(path).use { BitmapFactory.decodeStream(it, null, bounds) }
+        var sample = 1
+        while (bounds.outHeight / (sample * 2) >= heightPx) sample *= 2
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        context.assets.open(path).use { BitmapFactory.decodeStream(it, null, opts) }
+    } catch (e: Exception) {
+        null
+    }
+
     fun find(context: Context, key: String?): CharacterInfo? = all(context).firstOrNull { it.key == key }
 
     fun loadBitmap(context: Context, info: CharacterInfo): Bitmap =

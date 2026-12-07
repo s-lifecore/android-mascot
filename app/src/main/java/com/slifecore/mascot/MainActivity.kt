@@ -227,9 +227,10 @@ class MainActivity : AppCompatActivity() {
         charText = TextView(this).apply { textSize = 16f }
         chars.addView(charText)
         chars.addView(row(
-            button("一覧から選ぶ", small = true) { pickCharacter() },
-            button("ランダムで選び直す", small = true) { Characters.random(this); charChanged() },
+            button("画像で選ぶ", small = true) { pickCharacterByImage() },
+            button("名前で選ぶ", small = true) { pickCharacter() },
         ))
+        chars.addView(button("ランダムで選び直す", small = true) { Characters.random(this); charChanged() })
         fixedCheck = CheckBox(this).apply {
             text = "この子に固定する（日付が変わってもこの子のまま）"
             setOnClickListener {
@@ -324,12 +325,17 @@ class MainActivity : AppCompatActivity() {
         refreshStatus()
     }
 
+    /** 画像の一覧から選ぶ */
+    private fun pickCharacterByImage() {
+        CharacterImagePicker(this, Characters.current(this).key) { key ->
+            if (key == null) Characters.random(this) else Characters.choose(this, key)
+            charChanged()
+        }.show()
+    }
+
+    /** 名前の一覧から選ぶ */
     private fun pickCharacter() {
-        val all = Characters.all(this)
-        // グループは 女の子 → 男の子 → どうぶつ の順（知らないグループはそのあと）
-        val groups = all.map { it.group }.distinct().sortedBy { g ->
-            GROUP_ORDER.indexOf(g).let { if (it < 0) GROUP_ORDER.size else it }
-        }
+        val groups = Characters.groups(this)
         AlertDialog.Builder(this)
             .setTitle("表示するキャラクターを選ぶ")
             // いちばん上は「ランダム」（いまは、すべての子の中から選ぶ）
@@ -341,8 +347,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 val gi = which - 1
                 // 同じ雰囲気の子が並ぶように、名前と番号の順にする（「元気な女の子2」は「元気な女の子10」より前）
-                val members = all.filter { it.group == groups[gi] }
-                    .sortedWith(compareBy({ it.label.trimEnd { c -> c.isDigit() } }, { it.label.takeLastWhile { c -> c.isDigit() }.toIntOrNull() ?: 0 }))
+                val members = Characters.members(this, groups[gi])
                 AlertDialog.Builder(this)
                     .setTitle(groups[gi])
                     .setItems(members.map { it.menuLabel }.toTypedArray()) { _, ci ->
@@ -547,7 +552,6 @@ class MainActivity : AppCompatActivity() {
     }
 }
 
-private val GROUP_ORDER = listOf("女の子", "男の子", "どうぶつ")
 private const val RANDOM_LABEL = "ランダム（すべての子から）"
 private const val SIZE_MIN = 90
 private const val SIZE_MAX = 260
