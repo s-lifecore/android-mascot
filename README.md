@@ -74,13 +74,25 @@ Android Studio で開くか、次のコマンドで APK を作れます（JDK 17
    keytool -genkeypair -v -keystore mascot-release.jks -alias mascot -keyalg RSA -keysize 2048 -validity 10000
    ```
    パスワードを2回と、名前などを聞かれます（名前などは空のままでも大丈夫です）
-2. GitHub の Secrets に登録します（`gh` コマンドを使う場合）
+2. GitHub の Secrets に登録します。パスワードは、値を付けずに実行すると入力を聞かれるので、そこで打ちます（コマンドの後ろには書きません）
+
+   PowerShell の場合
    ```powershell
    [Convert]::ToBase64String([IO.File]::ReadAllBytes("mascot-release.jks")) | gh secret set KEYSTORE_BASE64 -R s-lifecore/android-mascot
-   gh secret set KEYSTORE_PASSWORD -R s-lifecore/android-mascot   # 1. で決めたパスワード
+   gh secret set KEYSTORE_PASSWORD -R s-lifecore/android-mascot
    gh secret set KEY_ALIAS -R s-lifecore/android-mascot -b mascot
-   gh secret set KEY_PASSWORD -R s-lifecore/android-mascot        # 1. と同じパスワード
+   gh secret set KEY_PASSWORD -R s-lifecore/android-mascot
    ```
+
+   WSL・Git Bash（bash）の場合
+   ```bash
+   base64 -w0 mascot-release.jks | gh secret set KEYSTORE_BASE64 -R s-lifecore/android-mascot
+   gh secret set KEYSTORE_PASSWORD -R s-lifecore/android-mascot
+   gh secret set KEY_ALIAS -R s-lifecore/android-mascot -b mascot
+   gh secret set KEY_PASSWORD -R s-lifecore/android-mascot
+   ```
+
+   `gh secret list -R s-lifecore/android-mascot` で4つ並んでいれば完了です。
    ブラウザなら、リポジトリの Settings → Secrets and variables → Actions から同じ4つを登録します
 3. `mascot-release.jks` とパスワードは、なくさないように大事に保管してください。**鍵をなくすと、上書き更新できなくなります**（一度アンインストールが必要になります）
 
