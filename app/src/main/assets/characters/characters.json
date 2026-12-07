@@ -1,6 +1,6 @@
 {
  "ponytail": {
-  "label": "ポニーテールの子",
+  "label": "おっとりした女の子1",
   "file": "ponytail.png",
   "eyes": [
    [
@@ -19,10 +19,10 @@
    151
   ],
   "lash": "#3a2f3d",
-  "group": "はじめの3人"
+  "group": "女の子"
  },
  "longhair": {
-  "label": "ロングヘアの子",
+  "label": "おっとりした女の子2",
   "file": "longhair.png",
   "eyes": [
    [
@@ -41,10 +41,10 @@
    142
   ],
   "lash": "#4a352f",
-  "group": "はじめの3人"
+  "group": "女の子"
  },
  "bob": {
-  "label": "ボブの子",
+  "label": "おっとりした女の子3",
   "file": "bob.png",
   "eyes": [
    [
@@ -63,11 +63,11 @@
    149
   ],
   "lash": "#3a2f3d",
-  "group": "はじめの3人"
+  "group": "女の子"
  },
  "shifuku_01": {
-  "label": "私服 01",
-  "group": "私服の子たち",
+  "label": "知的な女の子1",
+  "group": "女の子",
   "file": "more/shifuku_01.png",
   "eyes": [
    [
@@ -88,13 +88,13 @@
   "lash": "#3a2f3d"
  },
  "shifuku_02": {
-  "label": "私服 02",
-  "group": "私服の子たち",
+  "label": "元気な女の子1",
+  "group": "女の子",
   "file": "more/shifuku_02.png"
  },
  "shifuku_03": {
-  "label": "私服 03",
-  "group": "私服の子たち",
+  "label": "知的な女の子2",
+  "group": "女の子",
   "file": "more/shifuku_03.png",
   "eyes": [
    [
@@ -115,8 +115,8 @@
   "lash": "#3a2f3d"
  },
  "shifuku_04": {
-  "label": "私服 04",
-  "group": "私服の子たち",
+  "label": "ねこみみの女の子1",
+  "group": "女の子",
   "file": "more/shifuku_04.png",
   "eyes": [
    [
@@ -137,33 +137,33 @@
   "lash": "#3a2f3d"
  },
  "shifuku_05": {
-  "label": "私服 05",
-  "group": "私服の子たち",
+  "label": "クールな女の子1",
+  "group": "女の子",
   "file": "more/shifuku_05.png"
  },
  "shifuku_06": {
-  "label": "私服 06",
-  "group": "私服の子たち",
+  "label": "おしゃれな女の子1",
+  "group": "女の子",
   "file": "more/shifuku_06.png"
  },
  "shifuku_07": {
-  "label": "私服 07",
-  "group": "私服の子たち",
+  "label": "おしとやかな女の子1",
+  "group": "女の子",
   "file": "more/shifuku_07.png"
  },
  "shifuku_08": {
-  "label": "私服 08",
-  "group": "私服の子たち",
+  "label": "元気な女の子2",
+  "group": "女の子",
   "file": "more/shifuku_08.png"
  },
  "shifuku_09": {
-  "label": "私服 09",
-  "group": "私服の子たち",
+  "label": "おしゃれな女の子2",
+  "group": "女の子",
   "file": "more/shifuku_09.png"
  },
  "shifuku_10": {
-  "label": "私服 10",
-  "group": "私服の子たち",
+  "label": "おしとやかな女の子2",
+  "group": "女の子",
   "file": "more/shifuku_10.png",
   "eyes": [
    [
@@ -184,8 +184,8 @@
   "lash": "#3a2f3d"
  },
  "shifuku_11": {
-  "label": "私服 11",
-  "group": "私服の子たち",
+  "label": "クールな女の子2",
+  "group": "女の子",
   "file": "more/shifuku_11.png",
   "eyes": [
    [
@@ -206,18 +206,18 @@
   "lash": "#3a2f3d"
  },
  "shifuku_12": {
-  "label": "私服 12",
-  "group": "私服の子たち",
+  "label": "元気な女の子3",
+  "group": "女の子",
   "file": "more/shifuku_12.png"
  },
  "shifuku_13": {
-  "label": "私服 13",
-  "group": "私服の子たち",
+  "label": "元気な女の子4",
+  "group": "女の子",
   "file": "more/shifuku_13.png"
  },
  "shifuku_14": {
-  "label": "私服 14",
-  "group": "私服の子たち",
+  "label": "ねこみみの女の子2",
+  "group": "女の子",
   "file": "more/shifuku_14.png",
   "eyes": [
    [
@@ -238,8 +238,8 @@
   "lash": "#3a2f3d"
  },
  "shifuku_15": {
-  "label": "私服 15",
-  "group": "私服の子たち",
+  "label": "おっとりした女の子4",
+  "group": "女の子",
   "file": "more/shifuku_15.png",
   "eyes": [
    [
@@ -260,13 +260,13 @@
   "lash": "#3a2f3d"
  },
  "shifuku_16": {
-  "label": "私服 16",
-  "group": "私服の子たち",
+  "label": "クールな女の子3",
+  "group": "女の子",
   "file": "more/shifuku_16.png"
  },
  "shifuku_17": {
-  "label": "私服 17",
-  "group": "私服の子たち",
+  "label": "おしゃれな女の子3",
+  "group": "女の子",
   "file": "more/shifuku_17.png",
   "eyes": [
    [
@@ -287,13 +287,13 @@
   "lash": "#3a2f3d"
  },
  "shifuku_18": {
-  "label": "私服 18",
-  "group": "私服の子たち",
+  "label": "元気な女の子5",
+  "group": "女の子",
   "file": "more/shifuku_18.png"
  },
  "shifuku_19": {
-  "label": "私服 19",
-  "group": "私服の子たち",
+  "label": "おしとやかな女の子3",
+  "group": "女の子",
   "file": "more/shifuku_19.png",
   "eyes": [
    [
@@ -314,13 +314,13 @@
   "lash": "#3a2f3d"
  },
  "shifuku_20": {
-  "label": "しばいぬ",
-  "group": "私服の子たち",
+  "label": "しばいぬ1",
+  "group": "どうぶつ",
   "file": "more/shifuku_20.png"
  },
  "shifuku_21": {
-  "label": "私服 21",
-  "group": "私服の子たち",
+  "label": "クールな女の子4",
+  "group": "女の子",
   "file": "more/shifuku_21.png",
   "eyes": [
    [
@@ -341,8 +341,8 @@
   "lash": "#3a2f3d"
  },
  "shifuku_22": {
-  "label": "私服 22",
-  "group": "私服の子たち",
+  "label": "スポーティな女の子1",
+  "group": "女の子",
   "file": "more/shifuku_22.png",
   "eyes": [
    [
@@ -363,8 +363,8 @@
   "lash": "#3a2f3d"
  },
  "shifuku_23": {
-  "label": "私服 23",
-  "group": "私服の子たち",
+  "label": "スポーティな女の子2",
+  "group": "女の子",
   "file": "more/shifuku_23.png",
   "eyes": [
    [
@@ -385,8 +385,8 @@
   "lash": "#3a2f3d"
  },
  "shifuku_24": {
-  "label": "私服 24",
-  "group": "私服の子たち",
+  "label": "クールな女の子5",
+  "group": "女の子",
   "file": "more/shifuku_24.png",
   "eyes": [
    [
@@ -407,18 +407,18 @@
   "lash": "#3a2f3d"
  },
  "shifuku_25": {
-  "label": "私服 25",
-  "group": "私服の子たち",
+  "label": "元気な女の子6",
+  "group": "女の子",
   "file": "more/shifuku_25.png"
  },
  "shifuku_26": {
-  "label": "私服 26",
-  "group": "私服の子たち",
+  "label": "おしゃれな女の子4",
+  "group": "女の子",
   "file": "more/shifuku_26.png"
  },
  "shifuku_27": {
-  "label": "私服 27",
-  "group": "私服の子たち",
+  "label": "クールな女の子6",
+  "group": "女の子",
   "file": "more/shifuku_27.png",
   "eyes": [
    [
@@ -439,18 +439,18 @@
   "lash": "#3a2f3d"
  },
  "shifuku_28": {
-  "label": "私服 28",
-  "group": "私服の子たち",
+  "label": "スポーティな女の子3",
+  "group": "女の子",
   "file": "more/shifuku_28.png"
  },
  "shifuku_29": {
   "label": "ねこ",
-  "group": "私服の子たち",
+  "group": "どうぶつ",
   "file": "more/shifuku_29.png"
  },
  "atarashii_01": {
-  "label": "新しい 01",
-  "group": "新しい子たち",
+  "label": "知的な女の子3",
+  "group": "女の子",
   "file": "more/atarashii_01.png",
   "eyes": [
    [
@@ -471,13 +471,13 @@
   "lash": "#3a2f3d"
  },
  "atarashii_02": {
-  "label": "新しい 02",
-  "group": "新しい子たち",
+  "label": "スポーティな女の子4",
+  "group": "女の子",
   "file": "more/atarashii_02.png"
  },
  "atarashii_03": {
-  "label": "新しい 03",
-  "group": "新しい子たち",
+  "label": "おしゃれな女の子5",
+  "group": "女の子",
   "file": "more/atarashii_03.png",
   "eyes": [
    [
@@ -498,8 +498,8 @@
   "lash": "#3a2f3d"
  },
  "atarashii_04": {
-  "label": "新しい 04",
-  "group": "新しい子たち",
+  "label": "ねこみみの女の子3",
+  "group": "女の子",
   "file": "more/atarashii_04.png",
   "eyes": [
    [
@@ -520,8 +520,8 @@
   "lash": "#3a2f3d"
  },
  "atarashii_05": {
-  "label": "新しい 05",
-  "group": "新しい子たち",
+  "label": "クールな女の子7",
+  "group": "女の子",
   "file": "more/atarashii_05.png",
   "eyes": [
    [
@@ -542,8 +542,8 @@
   "lash": "#3a2f3d"
  },
  "atarashii_06": {
-  "label": "新しい 06",
-  "group": "新しい子たち",
+  "label": "おしゃれな女の子6",
+  "group": "女の子",
   "file": "more/atarashii_06.png",
   "eyes": [
    [
@@ -564,8 +564,8 @@
   "lash": "#3a2f3d"
  },
  "atarashii_07": {
-  "label": "新しい 07",
-  "group": "新しい子たち",
+  "label": "おしとやかな女の子4",
+  "group": "女の子",
   "file": "more/atarashii_07.png",
   "eyes": [
    [
@@ -586,18 +586,18 @@
   "lash": "#3a2f3d"
  },
  "atarashii_08": {
-  "label": "新しい 08",
-  "group": "新しい子たち",
+  "label": "元気な女の子7",
+  "group": "女の子",
   "file": "more/atarashii_08.png"
  },
  "atarashii_09": {
-  "label": "新しい 09",
-  "group": "新しい子たち",
+  "label": "おしとやかな女の子5",
+  "group": "女の子",
   "file": "more/atarashii_09.png"
  },
  "atarashii_10": {
-  "label": "新しい 10",
-  "group": "新しい子たち",
+  "label": "クールな女の子8",
+  "group": "女の子",
   "file": "more/atarashii_10.png",
   "eyes": [
    [
@@ -618,13 +618,13 @@
   "lash": "#3a2f3d"
  },
  "atarashii_11": {
-  "label": "新しい 11",
-  "group": "新しい子たち",
+  "label": "元気な女の子8",
+  "group": "女の子",
   "file": "more/atarashii_11.png"
  },
  "atarashii_12": {
-  "label": "新しい 12",
-  "group": "新しい子たち",
+  "label": "おしとやかな女の子6",
+  "group": "女の子",
   "file": "more/atarashii_12.png",
   "eyes": [
    [
@@ -645,8 +645,8 @@
   "lash": "#3a2f3d"
  },
  "atarashii_13": {
-  "label": "新しい 13",
-  "group": "新しい子たち",
+  "label": "スポーティな女の子5",
+  "group": "女の子",
   "file": "more/atarashii_13.png",
   "eyes": [
    [
@@ -667,23 +667,23 @@
   "lash": "#3a2f3d"
  },
  "atarashii_14": {
-  "label": "新しい 14",
-  "group": "新しい子たち",
+  "label": "クールな女の子9",
+  "group": "女の子",
   "file": "more/atarashii_14.png"
  },
  "atarashii_15": {
-  "label": "新しい 15",
-  "group": "新しい子たち",
+  "label": "クールな女の子10",
+  "group": "女の子",
   "file": "more/atarashii_15.png"
  },
  "atarashii_16": {
-  "label": "新しい 16",
-  "group": "新しい子たち",
+  "label": "スポーティな女の子6",
+  "group": "女の子",
   "file": "more/atarashii_16.png"
  },
  "atarashii_17": {
-  "label": "新しい 17",
-  "group": "新しい子たち",
+  "label": "知的な女の子4",
+  "group": "女の子",
   "file": "more/atarashii_17.png",
   "eyes": [
    [
@@ -704,13 +704,13 @@
   "lash": "#3a2f3d"
  },
  "atarashii_18": {
-  "label": "新しい 18",
-  "group": "新しい子たち",
+  "label": "元気な女の子9",
+  "group": "女の子",
   "file": "more/atarashii_18.png"
  },
  "atarashii_19": {
-  "label": "新しい 19",
-  "group": "新しい子たち",
+  "label": "おしとやかな女の子7",
+  "group": "女の子",
   "file": "more/atarashii_19.png",
   "eyes": [
    [
@@ -731,8 +731,8 @@
   "lash": "#3a2f3d"
  },
  "atarashii_20": {
-  "label": "新しい 20",
-  "group": "新しい子たち",
+  "label": "クールな女の子11",
+  "group": "女の子",
   "file": "more/atarashii_20.png",
   "eyes": [
    [
@@ -753,8 +753,8 @@
   "lash": "#3a2f3d"
  },
  "atarashii_21": {
-  "label": "新しい 21",
-  "group": "新しい子たち",
+  "label": "おしゃれな女の子7",
+  "group": "女の子",
   "file": "more/atarashii_21.png",
   "eyes": [
    [
@@ -775,13 +775,13 @@
   "lash": "#3a2f3d"
  },
  "atarashii_22": {
-  "label": "新しい 22",
-  "group": "新しい子たち",
+  "label": "元気な女の子10",
+  "group": "女の子",
   "file": "more/atarashii_22.png"
  },
  "atarashii_23": {
-  "label": "新しい 23",
-  "group": "新しい子たち",
+  "label": "おしとやかな女の子8",
+  "group": "女の子",
   "file": "more/atarashii_23.png",
   "eyes": [
    [
@@ -802,8 +802,8 @@
   "lash": "#3a2f3d"
  },
  "atarashii_24": {
-  "label": "新しい 24",
-  "group": "新しい子たち",
+  "label": "おしとやかな女の子9",
+  "group": "女の子",
   "file": "more/atarashii_24.png",
   "eyes": [
    [
@@ -824,18 +824,18 @@
   "lash": "#3a2f3d"
  },
  "atarashii_25": {
-  "label": "新しい 25",
-  "group": "新しい子たち",
+  "label": "元気な女の子11",
+  "group": "女の子",
   "file": "more/atarashii_25.png"
  },
  "atarashii_26": {
-  "label": "新しい 26",
-  "group": "新しい子たち",
+  "label": "スポーティな女の子7",
+  "group": "女の子",
   "file": "more/atarashii_26.png"
  },
  "atarashii_27": {
-  "label": "新しい 27",
-  "group": "新しい子たち",
+  "label": "クールな女の子12",
+  "group": "女の子",
   "file": "more/atarashii_27.png",
   "eyes": [
    [
@@ -857,7 +857,7 @@
  },
  "atarashii_28": {
   "label": "しばいぬ2",
-  "group": "新しい子たち",
+  "group": "どうぶつ",
   "file": "more/atarashii_28.png"
  }
 }

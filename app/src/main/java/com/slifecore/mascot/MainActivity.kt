@@ -326,7 +326,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun pickCharacter() {
         val all = Characters.all(this)
-        val groups = all.map { it.group }.distinct()
+        // グループは 女の子 → 男の子 → どうぶつ の順（知らないグループはそのあと）
+        val groups = all.map { it.group }.distinct().sortedBy { g ->
+            GROUP_ORDER.indexOf(g).let { if (it < 0) GROUP_ORDER.size else it }
+        }
         AlertDialog.Builder(this)
             .setTitle("表示するキャラクターを選ぶ")
             // いちばん上は「ランダム」（いまは、すべての子の中から選ぶ）
@@ -337,7 +340,9 @@ class MainActivity : AppCompatActivity() {
                     return@setItems
                 }
                 val gi = which - 1
+                // 同じ雰囲気の子が並ぶように、名前と番号の順にする（「元気な女の子2」は「元気な女の子10」より前）
                 val members = all.filter { it.group == groups[gi] }
+                    .sortedWith(compareBy({ it.label.trimEnd { c -> c.isDigit() } }, { it.label.takeLastWhile { c -> c.isDigit() }.toIntOrNull() ?: 0 }))
                 AlertDialog.Builder(this)
                     .setTitle(groups[gi])
                     .setItems(members.map { it.menuLabel }.toTypedArray()) { _, ci ->
@@ -542,6 +547,7 @@ class MainActivity : AppCompatActivity() {
     }
 }
 
+private val GROUP_ORDER = listOf("女の子", "男の子", "どうぶつ")
 private const val RANDOM_LABEL = "ランダム（すべての子から）"
 private const val SIZE_MIN = 90
 private const val SIZE_MAX = 260
