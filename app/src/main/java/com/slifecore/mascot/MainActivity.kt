@@ -311,8 +311,15 @@ class MainActivity : AppCompatActivity() {
         val all = Characters.all(this)
         val groups = all.map { it.group }.distinct()
         AlertDialog.Builder(this)
-            .setTitle("グループを選ぶ")
-            .setItems(groups.toTypedArray()) { _, gi ->
+            .setTitle("表示するキャラクターを選ぶ")
+            // いちばん上は「ランダム」（いまは、すべての子の中から選ぶ）
+            .setItems((listOf(RANDOM_LABEL) + groups).toTypedArray()) { _, which ->
+                if (which == 0) {
+                    Characters.random(this)
+                    charChanged()
+                    return@setItems
+                }
+                val gi = which - 1
                 val members = all.filter { it.group == groups[gi] }
                 AlertDialog.Builder(this)
                     .setTitle(groups[gi])
@@ -499,5 +506,6 @@ class MainActivity : AppCompatActivity() {
     }
 }
 
+private const val RANDOM_LABEL = "ランダム（すべての子から）"
 private const val SIZE_MIN = 90
 private const val SIZE_MAX = 260

@@ -112,6 +112,7 @@ object Characters {
         }
     }
 
+    /** すべての子の中からランダムに選ぶ（いまの子は除く） */
     fun random(context: Context) {
         val list = all(context)
         val cur = current(context).key
