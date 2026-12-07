@@ -399,6 +399,9 @@ class MascotService : Service(), MascotView.Host {
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             screenOn = intent.action != Intent.ACTION_SCREEN_OFF
+            if (screenOn && SystemClock.uptimeMillis() - lastUpdateCheck > 15 * 60 * 1000L) {
+                nextUpdateCheck = SystemClock.uptimeMillis() + 5_000
+            }
             val v = view ?: return
             if (screenOn && attached) v.start() else v.stop()
         }
@@ -426,13 +429,18 @@ class MascotService : Service(), MascotView.Host {
         }
     }
 
-    /** キャラが出ているあいだ、6 時間ごとに新しい版を確かめる（最初は出してから 30 秒後） */
+    /**
+     * キャラが出ているあいだ、1 時間ごとに新しい版を確かめる（最初は出してから 30 秒後）。
+     * 画面をつけたときも、前に確かめてから 15 分たっていれば確かめる。
+     */
     private var nextUpdateCheck = SystemClock.uptimeMillis() + 30_000
+    private var lastUpdateCheck = 0L
 
     private fun maybeCheckUpdate() {
         val now = SystemClock.uptimeMillis()
         if (now < nextUpdateCheck) return
-        nextUpdateCheck = now + 6 * 60 * 60 * 1000L
+        lastUpdateCheck = now
+        nextUpdateCheck = now + 60 * 60 * 1000L
         UpdateChecker.check(this) { info -> UpdateChecker.notifyIfNeeded(this, info) }
     }
 

@@ -290,7 +290,10 @@ class MainActivity : AppCompatActivity() {
         about.addView(TextView(this).apply { text = "バージョン ${BuildConfig.VERSION_NAME}" })
         updateBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         about.addView(updateBox)
-        about.addView(button("GitHub のページを開く", small = true) { openUrl(UpdateChecker.REPO_URL) })
+        about.addView(row(
+            button("新しい版を確かめる", small = true) { checkUpdateNow() },
+            button("GitHub のページを開く", small = true) { openUrl(UpdateChecker.REPO_URL) },
+        ))
 
         renderSongs()
         return scroll
@@ -421,6 +424,20 @@ class MainActivity : AppCompatActivity() {
         })
         updateBox.addView(button("ダウンロードする", small = true) { openUrl(info.url) })
         updateBox.addView(note("ダウンロードした APK を開くと、上書きで更新されます（設定はそのまま残ります）。"))
+    }
+
+    /** ボタンから、いますぐ GitHub に確かめる */
+    private fun checkUpdateNow() {
+        Toast.makeText(this, "確かめています…", Toast.LENGTH_SHORT).show()
+        UpdateChecker.check(this, force = true) { info ->
+            if (isFinishing || isDestroyed) return@check
+            renderUpdate(info)
+            when {
+                info == null -> Toast.makeText(this, "確かめられませんでした。インターネットにつながっているか確かめてください", Toast.LENGTH_LONG).show()
+                info.isNewer -> showUpdateDialog(info)
+                else -> Toast.makeText(this, "いまの版（${BuildConfig.VERSION_NAME}）が最新です", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     /** 更新をすすめるモーダル */

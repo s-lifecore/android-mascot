@@ -24,7 +24,8 @@ import java.net.URL
 object UpdateChecker {
     const val REPO_URL = "https://github.com/s-lifecore/android-mascot"
     private const val API = "https://api.github.com/repos/s-lifecore/android-mascot/releases/latest"
-    private const val INTERVAL = 60 * 60 * 1000L // GitHub に聞くのは 1 時間に 1 回まで
+    // 同じ結果を使い回すのは 5 分まで（GitHub に名前なしで聞けるのは 1 時間に 60 回まで）
+    private const val INTERVAL = 5 * 60 * 1000L
     const val SNOOZE = 24 * 60 * 60 * 1000L // 「あとで」を押したら 1 日は出さない
     private const val CHANNEL = "update"
     private const val NOTIFY_ID = 2
@@ -42,11 +43,12 @@ object UpdateChecker {
     private var last: Info? = null
     private var checking = false
 
-    fun check(context: Context, onResult: (Info?) -> Unit) {
+    /** force = true なら、使い回さずに必ず GitHub に聞く（「新しい版を確かめる」ボタン） */
+    fun check(context: Context, force: Boolean = false, onResult: (Info?) -> Unit) {
         val app = context.applicationContext
         val prefs = Prefs(app)
         val now = System.currentTimeMillis()
-        if (last != null && now - prefs.lastUpdateCheck < INTERVAL) {
+        if (!force && last != null && now - prefs.lastUpdateCheck < INTERVAL) {
             onResult(last)
             return
         }
