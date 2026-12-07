@@ -201,7 +201,11 @@ class MainActivity : AppCompatActivity() {
         ) { openNotificationAccess() }
         notifyAccessRow.container.addView(button("アプリ情報を開く", small = true) { openAppInfo() })
         if (Build.VERSION.SDK_INT >= 33) {
-            postRow = permRow(perms, "通知", "通知から「隠す」「しまう」を操作できます。", "許可する") {
+            postRow = permRow(
+                perms, "通知",
+                "新しい版が出たときに、アップデートのお知らせが届きます。キャラが出ているあいだは、通知から「隠す」「しまう」も操作できます。",
+                "許可する",
+            ) {
                 ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFY)
             }
         }
