@@ -3,7 +3,6 @@ package com.slifecore.mascot
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -18,6 +17,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.CheckBox
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
@@ -30,8 +30,9 @@ import androidx.appcompat.widget.SwitchCompat
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
-import kotlin.math.roundToInt
+import java.util.Calendar
 
 /** 設定画面（アプリを開くと出る画面）。キャラを出す・しまう、権限、キャラ選び、大きさ、曲 */
 class MainActivity : AppCompatActivity() {
@@ -42,15 +43,19 @@ class MainActivity : AppCompatActivity() {
         const val EXTRA_SHOW_UPDATE = "showUpdate"
         private const val REQ_MIC = 10
         private const val REQ_NOTIFY = 11
-        private const val ACCENT = 0xFFE0708A.toInt()
     }
 
     private lateinit var prefs: Prefs
+    private lateinit var ui: Ui
     private val handler = Handler(Looper.getMainLooper())
-    private var dp = 1f
 
     // 状態によって書き換える部品
-    private lateinit var statusText: TextView
+    private lateinit var heroImage: ImageView
+    private lateinit var heroGreeting: TextView
+    private lateinit var heroKind: TextView
+    private lateinit var heroName: TextView
+    private lateinit var statusChip: TextView
+    private var heroKey: String? = null
     private lateinit var showButton: Button
     private lateinit var overlayRow: PermRow
     private lateinit var notifyAccessRow: PermRow
@@ -84,8 +89,13 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
-        dp = resources.displayMetrics.density
+        ui = Ui(this)
         setContentView(buildUi())
+        // ステータスバー・ナビゲーションバーのアイコンを、明るい画面では濃い色に
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !ui.isNight
+            isAppearanceLightNavigationBars = !ui.isNight
+        }
         forceUpdateDialog = intent?.getBooleanExtra(EXTRA_SHOW_UPDATE, false) == true
 
         if (intent?.getBooleanExtra(EXTRA_AUTO_SHOW, false) == true) {
@@ -140,10 +150,13 @@ class MainActivity : AppCompatActivity() {
     // ---------- 画面を組み立てる ----------
 
     private fun buildUi(): View {
-        val scroll = ScrollView(this)
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(ui.bg)
+            isVerticalScrollBarEnabled = false
+        }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(px(18), px(18), px(18), px(28))
+            setPadding(px(16), px(14), px(16), px(36))
         }
         scroll.addView(root)
         // 画面の端（ステータスバー・ナビゲーションバー）に重ならないように
@@ -153,19 +166,199 @@ class MainActivity : AppCompatActivity() {
             insets
         }
 
+        // いちばん上：アプリの名前
         root.addView(TextView(this).apply {
-            text = getString(R.string.app_name)
-            textSize = 24f
+            text = "♪ " + getString(R.string.app_name)
+            textSize = 22f
             setTypeface(typeface, Typeface.BOLD)
-            setTextColor(ACCENT)
+            setTextColor(ui.accent)
+            setPadding(px(6), px(6), 0, 0)
         })
-        root.addView(note("ミニキャラがほかのアプリの上に立っていて、音楽を流すと一緒にノってくれます。"))
+        root.addView(ui.note("ミニキャラがほかのアプリの上にいて、音楽を流すと一緒にノってくれます").apply {
+            setPadding(px(6), px(2), 0, px(4))
+        })
 
-        // 出す・しまう
-        val main = card(root)
-        statusText = TextView(this).apply { textSize = 16f }
-        main.addView(statusText)
-        showButton = button("キャラを出す") {
+        buildHero(root)
+
+        // 準備（権限）
+        ui.header(root, "🌱", "はじめの準備")
+        val perms = ui.card(root)
+        overlayRow = permRow(perms, "ほかのアプリの上に表示", "キャラを画面に出すために必要です。", "許可する") { openOverlaySettings() }
+        micRow = permRow(
+            perms, "音に合わせて動く（マイク）",
+            "流れている音の大きさと拍を調べて、口パクと揺れを音楽に合わせます。音を調べるだけで、録音や保存はしません。許可しなくても、それらしいリズムで動きます。",
+            "許可する",
+        ) { ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC) }
+        notifyAccessRow = permRow(
+            perms, "曲名を表示する（通知へのアクセス）",
+            "Spotify・YouTube Music などで再生中の曲名を頭の上に出します。曲名と再生状態だけを使い、通知の中身は読みません。\n" +
+                "許可できないときは、「アプリ情報」の右上の︙ →「制限付き設定を許可」を押してから、もう一度試してください。",
+            "設定を開く",
+        ) { openNotificationAccess() }
+        notifyAccessRow.actions.addView(
+            ui.button("アプリ情報", Ui.Style.OUTLINE) { openAppInfo() },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = px(8) },
+        )
+        if (Build.VERSION.SDK_INT >= 33) {
+            postRow = permRow(
+                perms, "通知",
+                "新しい版が出たときに、アップデートのお知らせが届きます。キャラが出ているあいだは、通知から「隠す」「しまう」も操作できます。",
+                "許可する",
+                last = true,
+            ) {
+                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFY)
+            }
+        }
+
+        // 一緒に聴くモード
+        ui.header(root, "🎧", "一緒に聴く")
+        val listen = ui.card(root)
+        listenSwitch = SwitchCompat(this).apply {
+            text = "一緒に聴くモード"
+            textSize = 16f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(ui.text)
+            isChecked = prefs.listen
+            setOnCheckedChangeListener { _, on ->
+                prefs.listen = on
+                MascotService.send(this@MainActivity, MascotService.ACTION_REFRESH)
+            }
+        }
+        listen.addView(listenSwitch)
+        listen.addView(ui.note("Spotify・YouTube・Apple Music など、どのアプリで流した曲でも反応します。拍に合わせて左右に揺れて、曲に合わせて口ずさみます。"))
+
+        // キャラ
+        ui.header(root, "🎀", "キャラ")
+        val chars = ui.card(root)
+        charText = ui.body()
+        chars.addView(charText)
+        chars.addView(ui.row(
+            ui.button("画像で選ぶ") { pickCharacterByImage() },
+            ui.button("名前で選ぶ") { pickCharacter() },
+        ))
+        chars.addView(ui.full(ui.button("ランダムで選び直す", Ui.Style.OUTLINE) { Characters.random(this); charChanged() }, 2))
+        fixedCheck = CheckBox(this).apply {
+            text = "この子に固定する（日付が変わってもこの子のまま）"
+            textSize = 14f
+            setTextColor(ui.text)
+            setOnClickListener {
+                Characters.setFixed(this@MainActivity, isChecked)
+                charChanged()
+            }
+        }
+        chars.addView(ui.full(fixedCheck, 6))
+        dailyButton = ui.button("おまかせ（日替わり）に戻す", Ui.Style.OUTLINE) { Characters.backToDaily(this); charChanged() }
+        chars.addView(ui.full(dailyButton, 2))
+        chars.addView(ui.note("ふだんは日替わりで「今日の子」が出てきます。PC のデスクトップ版と同じ日には、同じ子になります。"))
+
+        // 大きさ
+        ui.header(root, "📏", "大きさ")
+        val size = ui.card(root)
+        val sizeLabel = ui.body()
+        size.addView(sizeLabel)
+        val bar = SeekBar(this).apply {
+            max = SIZE_MAX - SIZE_MIN
+            progress = prefs.sizeDp - SIZE_MIN
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
+                    sizeLabel.text = sizeText(p + SIZE_MIN)
+                    if (fromUser) {
+                        prefs.sizeDp = p + SIZE_MIN
+                        MascotService.send(this@MainActivity, MascotService.ACTION_REFRESH)
+                    }
+                }
+
+                override fun onStartTrackingTouch(s: SeekBar?) {}
+                override fun onStopTrackingTouch(s: SeekBar?) {}
+            })
+        }
+        sizeLabel.text = sizeText(prefs.sizeDp)
+        size.addView(ui.full(bar, 8))
+        size.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(ui.note("小さく"), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(ui.note("大きく").apply { gravity = Gravity.END }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        })
+
+        // 曲
+        ui.header(root, "🎤", "曲を歌わせる")
+        val songs = ui.card(root)
+        songs.addView(ui.note("スマホに入っている曲を選ぶと、キャラが腕を振って歌います（音はこのアプリから流れます）。"))
+        songList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        songs.addView(songList)
+        stopSongButton = ui.button("歌うのをやめる", Ui.Style.OUTLINE) { MascotService.send(this, MascotService.ACTION_STOP_SONG); refreshLater() }
+        songs.addView(ui.row(
+            ui.button("＋ 曲を追加") { pickSongs.launch(arrayOf("audio/*")) },
+            stopSongButton,
+        ))
+        songs.addView(ui.note("自分で作った曲、著作権が切れた曲、歌声合成での利用が許可されている曲を使ってください。市販の曲は自分で楽しむだけにして、録画を SNS に上げないでください。"))
+
+        // アップデート
+        ui.header(root, "🌷", "このアプリについて")
+        val about = ui.card(root)
+        about.addView(ui.body("バージョン ${BuildConfig.VERSION_NAME}"))
+        updateBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        about.addView(updateBox)
+        about.addView(ui.row(
+            ui.button("新しい版を確かめる") { checkUpdateNow() },
+            ui.button("GitHub を開く", Ui.Style.OUTLINE) { openUrl(UpdateChecker.REPO_URL) },
+        ))
+
+        renderSongs()
+        return scroll
+    }
+
+    private fun sizeText(v: Int) = "背の高さ：$v"
+
+    /** いちばん上のカード：いまの子の画像・あいさつ・出す／しまう */
+    private fun buildHero(root: LinearLayout) {
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(px(18), px(18), px(18), px(16))
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(ui.color(R.color.hero_top), ui.color(R.color.hero_bottom))).apply {
+                cornerRadius = 26 * ui.dp
+            }
+            elevation = if (ui.isNight) 0f else 2 * ui.dp
+        }
+        root.addView(hero, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = px(12)
+            leftMargin = px(2)
+            rightMargin = px(2)
+        })
+
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        hero.addView(top)
+        // キャラの画像（タップで画像から選べる）
+        heroImage = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            background = ui.rounded(ui.surface, 20f).apply { alpha = if (ui.isNight) 90 else 170 }
+            setPadding(px(6), px(8), px(6), px(6))
+            contentDescription = "いまの子"
+            setOnClickListener { pickCharacterByImage() }
+        }
+        top.addView(heroImage, LinearLayout.LayoutParams(px(96), px(132)))
+
+        val info = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(px(16), 0, 0, 0)
+        }
+        top.addView(info, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        heroGreeting = ui.note("").apply { setPadding(0, 0, 0, px(2)) }
+        info.addView(heroGreeting)
+        heroKind = TextView(this).apply {
+            textSize = 12f
+            setTextColor(ui.textSub)
+        }
+        info.addView(heroKind)
+        heroName = ui.title("", 19f).apply { setPadding(0, px(2), 0, px(8)) }
+        info.addView(heroName)
+        statusChip = ui.chip()
+        info.addView(statusChip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        showButton = ui.button("キャラを出す", Ui.Style.PRIMARY) {
             if (MascotService.running) {
                 MascotService.send(this, MascotService.ACTION_QUIT)
                 handler.postDelayed({ refreshStatus() }, 300)
@@ -177,126 +370,20 @@ class MainActivity : AppCompatActivity() {
                 handler.postDelayed({ refreshStatus() }, 300)
             }
         }
-        main.addView(showButton)
-        main.addView(row(
-            button("隠す／表示する", small = true) { MascotService.send(this, MascotService.ACTION_TOGGLE_HIDE); refreshLater() },
-            button("右下に戻す", small = true) { MascotService.send(this, MascotService.ACTION_RESET_POSITION) },
+        hero.addView(ui.full(showButton, 16))
+        hero.addView(ui.row(
+            ui.button("隠す／表示する") { MascotService.send(this, MascotService.ACTION_TOGGLE_HIDE); refreshLater() },
+            ui.button("右下に戻す") { MascotService.send(this, MascotService.ACTION_RESET_POSITION) },
         ))
-        main.addView(note("キャラをタップするとぴょんと跳ねます。ドラッグで好きな場所に動かせて、長押しするとこの画面が開きます。"))
+        hero.addView(ui.note("タップでぴょんと跳ねて、ドラッグで好きな場所へ。長押しするとこの画面が開きます。"))
+    }
 
-        // 準備（権限）
-        header(root, "準備")
-        val perms = card(root)
-        overlayRow = permRow(perms, "ほかのアプリの上に表示", "キャラを画面に出すために必要です。", "許可する") { openOverlaySettings() }
-        micRow = permRow(
-            perms, "音に合わせて動く（マイクの権限）",
-            "流れている音の大きさと拍を調べて、口パクと揺れを音楽に合わせます。音を調べるだけで、録音や保存はしません。許可しなくても、それらしいリズムで動きます。",
-            "許可する",
-        ) { ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC) }
-        notifyAccessRow = permRow(
-            perms, "曲名を表示する（通知へのアクセス）",
-            "Spotify・YouTube Music などで再生中の曲名を頭の上に出します。曲名と再生状態だけを使い、通知の中身は読みません。\n" +
-                "※ 許可できないときは、「アプリ情報」の右上の︙ →「制限付き設定を許可」を押してから、もう一度試してください（ストア以外から入れたアプリでは必要です）。",
-            "設定を開く",
-        ) { openNotificationAccess() }
-        notifyAccessRow.container.addView(button("アプリ情報を開く", small = true) { openAppInfo() })
-        if (Build.VERSION.SDK_INT >= 33) {
-            postRow = permRow(
-                perms, "通知",
-                "新しい版が出たときに、アップデートのお知らせが届きます。キャラが出ているあいだは、通知から「隠す」「しまう」も操作できます。",
-                "許可する",
-            ) {
-                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFY)
-            }
-        }
-
-        // 一緒に聴くモード
-        header(root, "一緒に聴く")
-        val listen = card(root)
-        listenSwitch = SwitchCompat(this).apply {
-            text = "一緒に聴くモード（ほかのアプリの音楽にノる）"
-            textSize = 15f
-            isChecked = prefs.listen
-            setOnCheckedChangeListener { _, on ->
-                prefs.listen = on
-                MascotService.send(this@MainActivity, MascotService.ACTION_REFRESH)
-            }
-        }
-        listen.addView(listenSwitch)
-        listen.addView(note("Spotify・YouTube・Apple Music など、どのアプリで流した曲でも反応します。低音から拍を見つけて左右に揺れ、歌声に合わせて口ずさみます。"))
-
-        // キャラ
-        header(root, "キャラ")
-        val chars = card(root)
-        charText = TextView(this).apply { textSize = 16f }
-        chars.addView(charText)
-        chars.addView(row(
-            button("画像で選ぶ", small = true) { pickCharacterByImage() },
-            button("名前で選ぶ", small = true) { pickCharacter() },
-        ))
-        chars.addView(button("ランダムで選び直す", small = true) { Characters.random(this); charChanged() })
-        fixedCheck = CheckBox(this).apply {
-            text = "この子に固定する（日付が変わってもこの子のまま）"
-            setOnClickListener {
-                Characters.setFixed(this@MainActivity, isChecked)
-                charChanged()
-            }
-        }
-        chars.addView(fixedCheck)
-        dailyButton = button("おまかせ（日替わり）に戻す", small = true) { Characters.backToDaily(this); charChanged() }
-        chars.addView(dailyButton)
-        chars.addView(note("ふだんは日替わりで「今日の子」が出てきます。デスクトップ版と同じ決め方なので、PC と同じ日には同じ子になります。"))
-
-        // 大きさ
-        header(root, "大きさ")
-        val size = card(root)
-        val sizeLabel = TextView(this)
-        size.addView(sizeLabel)
-        val bar = SeekBar(this).apply {
-            max = SIZE_MAX - SIZE_MIN
-            progress = prefs.sizeDp - SIZE_MIN
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
-                    sizeLabel.text = "背の高さ：${p + SIZE_MIN}"
-                    if (fromUser) {
-                        prefs.sizeDp = p + SIZE_MIN
-                        MascotService.send(this@MainActivity, MascotService.ACTION_REFRESH)
-                    }
-                }
-
-                override fun onStartTrackingTouch(s: SeekBar?) {}
-                override fun onStopTrackingTouch(s: SeekBar?) {}
-            })
-        }
-        sizeLabel.text = "背の高さ：${prefs.sizeDp}"
-        size.addView(bar)
-
-        // 曲
-        header(root, "曲を歌わせる")
-        val songs = card(root)
-        songs.addView(note("スマホに入っている曲を選ぶと、キャラが腕を振って歌います（音はこのアプリから流れます）。"))
-        songList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        songs.addView(songList)
-        stopSongButton = button("歌うのをやめる", small = true) { MascotService.send(this, MascotService.ACTION_STOP_SONG); refreshLater() }
-        songs.addView(row(
-            button("曲を追加…", small = true) { pickSongs.launch(arrayOf("audio/*")) },
-            stopSongButton,
-        ))
-        songs.addView(note("自分で作った曲、著作権が切れた曲、歌声合成での利用が許可されている曲を使ってください。市販の曲は自分で楽しむだけにして、録画を SNS に上げないでください。"))
-
-        // アップデート
-        header(root, "このアプリについて")
-        val about = card(root)
-        about.addView(TextView(this).apply { text = "バージョン ${BuildConfig.VERSION_NAME}" })
-        updateBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        about.addView(updateBox)
-        about.addView(row(
-            button("新しい版を確かめる", small = true) { checkUpdateNow() },
-            button("GitHub のページを開く", small = true) { openUrl(UpdateChecker.REPO_URL) },
-        ))
-
-        renderSongs()
-        return scroll
+    /** 時間に合わせたあいさつ */
+    private fun greeting(): String = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
+        in 5..9 -> "おはよう ☀️"
+        in 10..16 -> "こんにちは 🌼"
+        in 17..21 -> "こんばんは 🌙"
+        else -> "夜ふかしさん 🌙"
     }
 
     // ---------- 表示の更新 ----------
@@ -305,12 +392,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshStatus() {
         val running = MascotService.running
-        statusText.text = when {
-            !running -> "いまは、しまっています"
-            MascotService.hidden -> "いまは、隠れています"
-            else -> "キャラが出ています"
+        when {
+            !running -> ui.setChip(statusChip, "● しまっています", ui.textSub, ui.surfaceTint)
+            MascotService.hidden -> ui.setChip(statusChip, "● 隠れています", ui.warn, ui.warnSoft)
+            MascotService.playingName != null -> ui.setChip(statusChip, "♪ 歌っています", ui.ok, ui.okSoft)
+            else -> ui.setChip(statusChip, "● 出ています", ui.ok, ui.okSoft)
         }
         showButton.text = if (running) "しまう" else "キャラを出す"
+        heroGreeting.text = greeting()
 
         overlayRow.set(Settings.canDrawOverlays(this))
         micRow.set(MascotService.hasRecordPermission(this))
@@ -321,10 +410,17 @@ class MainActivity : AppCompatActivity() {
 
         val cur = Characters.current(this)
         val fixed = prefs.charMode == "fixed"
-        charText.text = (if (fixed) "固定中の子：" else "今日の子：") + cur.menuLabel
+        val kind = if (fixed) "固定中の子" else "今日の子"
+        charText.text = "$kind：${cur.menuLabel}"
+        heroKind.text = kind
+        heroName.text = cur.label
+        if (heroKey != cur.key) {
+            heroKey = cur.key
+            heroImage.setImageBitmap(Characters.loadThumbnail(this, cur, px(132)))
+        }
         fixedCheck.isChecked = fixed
-        dailyButton.isEnabled = Characters.canGoBackToDaily(this)
-        stopSongButton.isEnabled = MascotService.playingName != null
+        ui.setEnabled(dailyButton, Characters.canGoBackToDaily(this))
+        ui.setEnabled(stopSongButton, MascotService.playingName != null)
     }
 
     private fun charChanged() {
@@ -378,15 +474,20 @@ class MainActivity : AppCompatActivity() {
         val r = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(px(14), px(6), px(8), px(6))
+            background = ui.rounded(ui.surfaceTint, 16f)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = px(6)
+            }
         }
-        val label = TextView(this).apply {
-            text = "♪ $name"
-            textSize = 15f
-            maxLines = 2
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        r.addView(label)
-        r.addView(button("歌う", small = true) {
+        r.addView(TextView(this).apply {
+            text = "♪"
+            textSize = 16f
+            setTextColor(ui.accent)
+            setPadding(0, 0, px(8), 0)
+        })
+        r.addView(ui.body(name, 14f).apply { maxLines = 2 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        r.addView(ui.button("歌う", Ui.Style.PRIMARY) {
             if (!MascotService.running) {
                 if (!Settings.canDrawOverlays(this)) {
                     openOverlaySettings()
@@ -402,11 +503,21 @@ class MainActivity : AppCompatActivity() {
                 }
                 refreshLater()
             }, if (MascotService.running) 0L else 500L)
+        }.apply {
+            textSize = 13f
+            minHeight = px(36)
+            minimumHeight = px(36)
         })
         if (removable) {
-            r.addView(button("外す", small = true) {
+            r.addView(ui.button("外す", Ui.Style.OUTLINE) {
                 prefs.songs = prefs.songs.filter { it.uri != uri }
                 renderSongs()
+            }.apply {
+                textSize = 13f
+                minHeight = px(36)
+                minimumHeight = px(36)
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                leftMargin = px(6)
             })
         }
         return r
@@ -415,15 +526,18 @@ class MainActivity : AppCompatActivity() {
     private fun renderUpdate(info: UpdateChecker.Info?) {
         updateBox.removeAllViews()
         if (info == null || !info.isNewer) return
-        updateBox.addView(TextView(this).apply {
-            text = "新しい版（${info.version}）があります"
-            setTextColor(ACCENT)
-            textSize = 15f
-            setTypeface(typeface, Typeface.BOLD)
-            setPadding(0, px(6), 0, 0)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(px(14), px(12), px(14), px(10))
+            background = ui.rounded(ui.accentSoft, 16f)
+        }
+        box.addView(ui.title("🎁 新しい版（${info.version}）があります", 15f))
+        box.addView(ui.note("ダウンロードした APK を開くと、上書きで更新されます（設定はそのまま残ります）。"))
+        box.addView(ui.full(ui.button("ダウンロードする", Ui.Style.PRIMARY) { openUrl(info.url) }, 4))
+        updateBox.addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = px(8)
+            bottomMargin = px(4)
         })
-        updateBox.addView(button("ダウンロードする", small = true) { openUrl(info.url) })
-        updateBox.addView(note("ダウンロードした APK を開くと、上書きで更新されます（設定はそのまま残ります）。"))
     }
 
     /** ボタンから、いますぐ GitHub に確かめる */
@@ -499,77 +613,52 @@ class MainActivity : AppCompatActivity() {
 
     // ---------- 部品 ----------
 
-    private fun px(v: Int) = (v * dp).roundToInt()
+    private fun px(v: Int) = ui.px(v)
 
-    private fun header(parent: LinearLayout, text: String) {
-        parent.addView(TextView(this).apply {
-            this.text = text
-            textSize = 13f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(ACCENT)
-            setPadding(px(4), px(20), 0, px(6))
-        })
-    }
-
-    private fun card(parent: LinearLayout): LinearLayout {
-        val c = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(px(14), px(12), px(14), px(12))
-            background = GradientDrawable().apply {
-                cornerRadius = 14 * dp
-                setColor(Color.argb(20, 0xE0, 0x70, 0x8A))
-            }
-        }
-        parent.addView(c, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = px(8)
-        })
-        return c
-    }
-
-    private fun note(text: String) = TextView(this).apply {
-        this.text = text
-        textSize = 13f
-        alpha = 0.75f
-        setPadding(0, px(4), 0, px(4))
-    }
-
-    private fun button(text: String, small: Boolean = false, onClick: () -> Unit) = Button(this).apply {
-        this.text = text
-        isAllCaps = false
-        if (small) textSize = 13f
-        setOnClickListener { onClick() }
-    }
-
-    private fun row(vararg views: View) = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-        for (v in views) addView(v, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-    }
-
-    private inner class PermRow(val container: LinearLayout, val state: TextView, val action: Button) {
+    private inner class PermRow(val chip: TextView, val actions: LinearLayout, val action: View) {
         fun set(ok: Boolean) {
-            state.text = if (ok) "✓ 許可されています" else "まだ許可されていません"
-            state.setTextColor(if (ok) Color.rgb(0x3a, 0x9a, 0x5c) else Color.rgb(0xc0, 0x60, 0x40))
-            action.visibility = if (ok) View.GONE else View.VISIBLE
+            if (ok) {
+                ui.setChip(chip, "✓ 許可ずみ", ui.ok, ui.okSoft)
+            } else {
+                ui.setChip(chip, "まだです", ui.warn, ui.warnSoft)
+            }
+            actions.visibility = if (ok) View.GONE else View.VISIBLE
         }
     }
 
-    private fun permRow(parent: LinearLayout, title: String, desc: String, actionText: String, onClick: () -> Unit): PermRow {
+    private fun permRow(
+        parent: LinearLayout,
+        title: String,
+        desc: String,
+        actionText: String,
+        last: Boolean = false,
+        onClick: () -> Unit,
+    ): PermRow {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, px(6), 0, px(10))
+            setPadding(0, px(8), 0, px(10))
         }
-        box.addView(TextView(this).apply {
-            text = title
-            textSize = 15f
-            setTypeface(typeface, Typeface.BOLD)
-        })
-        val state = TextView(this).apply { textSize = 13f }
-        box.addView(state)
-        box.addView(note(desc))
-        val action = button(actionText, small = true, onClick = onClick)
-        box.addView(action)
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        head.addView(ui.title(title, 15f), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val chip = ui.chip()
+        head.addView(chip)
+        box.addView(head)
+        box.addView(ui.note(desc))
+        val action = ui.button(actionText, Ui.Style.PRIMARY, onClick).apply {
+            textSize = 14f
+            minHeight = px(42)
+            minimumHeight = px(42)
+        }
+        val actions = ui.row(action)
+        box.addView(actions)
         parent.addView(box)
-        return PermRow(box, state, action)
+        if (!last) {
+            parent.addView(View(this).apply { setBackgroundColor(ui.line) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(1)))
+        }
+        return PermRow(chip, actions, action)
     }
 }
 

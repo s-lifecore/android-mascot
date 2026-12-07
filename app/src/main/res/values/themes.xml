@@ -1,8 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- 明るい・暗いは、スマホの設定（ダークモード）に合わせて自動で切り替わる -->
     <style name="Theme.Mascot" parent="Theme.AppCompat.DayNight.NoActionBar">
-        <item name="colorPrimary">#E0708A</item>
-        <item name="colorPrimaryDark">#C25670</item>
-        <item name="colorAccent">#E0708A</item>
+        <item name="colorPrimary">@color/accent</item>
+        <item name="colorPrimaryDark">@color/bg</item>
+        <item name="colorAccent">@color/accent</item>
+        <item name="colorControlActivated">@color/accent</item>
+        <item name="colorControlNormal">@color/text_sub</item>
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:statusBarColor">@color/bg</item>
+        <item name="android:navigationBarColor">@color/bg</item>
+        <item name="android:textColorPrimary">@color/text</item>
+        <item name="android:textColorSecondary">@color/text_sub</item>
+        <item name="alertDialogTheme">@style/Theme.Mascot.Dialog</item>
+    </style>
+
+    <style name="Theme.Mascot.Dialog" parent="Theme.AppCompat.DayNight.Dialog.Alert">
+        <item name="colorAccent">@color/accent</item>
+        <item name="colorControlActivated">@color/accent</item>
+        <item name="android:windowBackground">@drawable/dialog_bg</item>
+        <item name="android:textColorPrimary">@color/text</item>
+        <item name="android:textColorSecondary">@color/text_sub</item>
     </style>
 </resources>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 暗いとき：まぶしくない、あたたかみのある暗い色 -->
+<resources>
+    <color name="bg">#1C1719</color>
+    <color name="surface">#272022</color>
+    <color name="surface_tint">#31272B</color>
+    <color name="line">#3B3034</color>
+    <color name="text">#F3E8EB</color>
+    <color name="text_sub">#B8A7AE</color>
+    <color name="accent">#F497AA</color>
+    <color name="accent_soft">#46303A</color>
+    <color name="on_accent">#2A1A20</color>
+    <color name="ok">#82CFA2</color>
+    <color name="ok_soft">#22362B</color>
+    <color name="warn">#F0B06E</color>
+    <color name="warn_soft">#3C2E20</color>
+    <color name="hero_top">#3A2630</color>
+    <color name="hero_bottom">#2F2620</color>
+</resources>

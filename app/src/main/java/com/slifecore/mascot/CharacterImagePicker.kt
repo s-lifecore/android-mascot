@@ -2,7 +2,6 @@ package com.slifecore.mascot
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -12,7 +11,6 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -31,7 +29,8 @@ class CharacterImagePicker(
     private val currentKey: String,
     private val onPicked: (String?) -> Unit,
 ) {
-    private val dp = context.resources.displayMetrics.density
+    private val ui = Ui(context)
+    private val dp = ui.dp
     private val main = Handler(Looper.getMainLooper())
     private var dialog: AlertDialog? = null
     @Volatile private var closed = false
@@ -46,11 +45,7 @@ class CharacterImagePicker(
         }
         scroll.addView(root)
 
-        root.addView(Button(context).apply {
-            text = "ランダム（すべての子から）"
-            isAllCaps = false
-            setOnClickListener { pick(null) }
-        })
+        root.addView(ui.full(ui.button("🎲 ランダム（すべての子から）") { pick(null) }, 6))
 
         val thumbH = px(THUMB_DP)
         val jobs = ArrayList<Pair<CharacterInfo, ImageView>>()
@@ -61,7 +56,7 @@ class CharacterImagePicker(
                 text = group
                 textSize = 14f
                 setTypeface(typeface, Typeface.BOLD)
-                setTextColor(ACCENT)
+                setTextColor(ui.accent)
                 setPadding(px(4f), px(14f), 0, px(4f))
             })
             val members = Characters.members(context, group)
@@ -123,12 +118,12 @@ class CharacterImagePicker(
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(px(4f), px(6f), px(4f), px(6f))
             background = GradientDrawable().apply {
-                cornerRadius = 12 * dp
+                cornerRadius = 16 * dp
                 if (selected) {
-                    setColor(Color.argb(40, 0xE0, 0x70, 0x8A))
-                    setStroke(px(2f), ACCENT)
+                    setColor(ui.accentSoft)
+                    setStroke(px(2f), ui.accent)
                 } else {
-                    setColor(Color.argb(14, 0xE0, 0x70, 0x8A))
+                    setColor(ui.surfaceTint)
                 }
             }
             isClickable = true
@@ -144,6 +139,7 @@ class CharacterImagePicker(
         box.addView(TextView(context).apply {
             text = info.label
             textSize = 10f
+            setTextColor(if (selected) ui.accent else ui.text)
             gravity = Gravity.CENTER
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
@@ -156,6 +152,5 @@ class CharacterImagePicker(
     companion object {
         private const val COLS = 4
         private const val THUMB_DP = 96f
-        private const val ACCENT = 0xFFE0708A.toInt()
     }
 }
