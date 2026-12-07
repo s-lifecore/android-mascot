@@ -92,7 +92,15 @@ class MascotView(context: Context, private val host: Host) : View(context) {
 
     // それらしいリズム（本物の音のデータが取れないとき）
     private var fakeNextBeat = 0L
-    private var fakeVoice = 0f
+
+    // 口ずさみ：「ふんふん〜」とフレーズを口ずさみ、ひと息ついてまた口ずさむ
+    private var humOnUntil = 0L
+    private var humRestUntil = 0L
+    private var humPhrase = false
+    private var syll = 0f // いまの1音の口の開き（拍で開いて、すぐ閉じていく）
+    private var nextSyll = Long.MAX_VALUE
+    private var lastBeatAt = 0L
+    private var beatGap = 536f // 拍の間隔（ms）。届いた拍からならして求める
 
     // 描画に使う値（毎フレーム計算する）
     private var dBounce = 0f
@@ -220,15 +228,13 @@ class MascotView(context: Context, private val host: Host) : View(context) {
                 beat = true
             }
         } else if (singing || grooving) {
-            // 1 分に 112 拍くらいで揺れて、ときどき口ずさむ
+            // 1 分に 112 拍くらいで揺れる（口は下の「口ずさみ」で動かす）
             if (nowMs >= fakeNextBeat) {
                 beat = true
                 fakeNextBeat = nowMs + 536
-                fakeVoice = if (Random.nextFloat() < 0.65f) 0.35f + Random.nextFloat() * 0.5f else 0f
             }
-            fakeVoice *= 0.93f
-            voice = fakeVoice
-            level = if (singing) 0.15f + fakeVoice else 0.45f
+            voice = 0f
+            level = 0.45f
             seenBeat = MusicState.beatCount
         } else {
             level = 0f
@@ -242,6 +248,14 @@ class MascotView(context: Context, private val host: Host) : View(context) {
             swayDir = -swayDir
         }
         val k = max(0f, kick.step(0f, 0.18f, 0.7f))
+
+        // 拍の間隔をおぼえる（口ずさむテンポを曲に合わせるため）
+        if (beat) {
+            val gap = (nowMs - lastBeatAt).toFloat()
+            if (lastBeatAt > 0 && gap in 250f..1200f) beatGap = lerp(beatGap, gap, 0.3f)
+            lastBeatAt = nowMs
+        }
+        val hum = humming(nowMs, beat, grooving || (singing && !live))
 
         val p = pose.step(if (singing) 1f else if (grooving) 0.7f else 0f, 0.05f, 0.8f)
         val breath = sin(t * lerp(1.5f, 2.6f, p))
@@ -287,21 +301,63 @@ class MascotView(context: Context, private val host: Host) : View(context) {
         val ex = exprState(nowMs)
 
         // 目：まばたき＋にっこり目（歌っていて気持ちよさそうなとき・待機中の笑顔）
-        val enjoying = (singing || grooving) && level > 0.25f && sin(t * 0.8f) > (if (singing) 0.35f else 0.5f)
+        val enjoying = ((singing || grooving) && level > 0.25f && sin(t * 0.8f) > (if (singing) 0.35f else 0.5f)) ||
+            (humPhrase && sin(t * 0.6f) > 0.2f) // 口ずさんでいるあいだは、ときどき目を細めて気持ちよさそうに
         val hp = happy.step(if (enjoying || ex.happy > 0.5f) 1f else 0f, 0.12f, 0.6f)
         val b = blinkAmount(nowMs)
         dHappy = hp > 0.5f
         dEyeL = max(b, ex.eyeL)
         dEyeR = max(b, ex.eyeR)
 
-        // 口：自分の曲は声の大きさ、ほかのアプリの曲は歌声が出た瞬間に合わせて開く
+        // 口：自分の曲は声の大きさ。ほかのアプリの曲は拍に合わせて口ずさみ、歌声が出た瞬間はさらに開く
         val mouthTarget = when {
-            singing -> if (live) level else voice
-            grooving -> min(0.85f, voice * 1.1f)
+            singing -> if (live) level else hum
+            grooving -> max(hum, min(0.85f, voice * 1.1f))
             else -> ex.mouth
         }
         dMouth = clamp(mouth.step(mouthTarget, if (mouthTarget > mouth.x) 0.45f else 0.25f, 0.5f), 0f, 1f)
         dRound = ex.round && !singing
+    }
+
+    // ---------- 口ずさみ ----------
+
+    /**
+     * 口ずさむ口の開き（0〜1）を返す。
+     * 2.5〜5.5 秒くらい口ずさんで、0.7〜2 秒ひと息つく、をくり返す。
+     * 口ずさんでいるあいだは、拍ごと（ときどき半拍にも）に「ふん」と口が開いて、すぐ閉じていく。
+     * 拍が取れない曲（静かな曲など）では、おぼえた拍の間隔で自分から口ずさむ。
+     */
+    private fun humming(nowMs: Long, beat: Boolean, on: Boolean): Float {
+        if (!on) {
+            humOnUntil = 0
+            humRestUntil = 0
+            humPhrase = false
+            syll = 0f
+            nextSyll = Long.MAX_VALUE
+            return 0f
+        }
+        if (nowMs >= humOnUntil && nowMs >= humRestUntil) {
+            humOnUntil = nowMs + 2500 + Random.nextLong(3000)
+            humRestUntil = humOnUntil + 700 + Random.nextLong(1300)
+            nextSyll = nowMs
+        }
+        humPhrase = nowMs < humOnUntil
+        syll *= 0.88f
+        if (!humPhrase) return syll
+
+        val noBeats = nowMs - lastBeatAt > 1500
+        if (noBeats && nextSyll == Long.MAX_VALUE) nextSyll = nowMs
+        var fire = false
+        if (beat) {
+            fire = true
+            nextSyll = if (Random.nextFloat() < 0.45f) nowMs + (beatGap / 2).toLong() else Long.MAX_VALUE
+        } else if (nowMs >= nextSyll) {
+            fire = true
+            nextSyll = if (noBeats) nowMs + beatGap.toLong() else Long.MAX_VALUE
+        }
+        if (fire) syll = max(syll, 0.35f + Random.nextFloat() * 0.4f)
+        // 音と音のあいだも、口は少しだけ開いたまま（「ん〜」）
+        return 0.1f + syll
     }
 
     // ---------- 表情 ----------
