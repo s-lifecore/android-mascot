@@ -1,0 +1,52 @@
+# AGENTS.md
+
+AI エージェント向けの説明です。人向けの説明は `README.md` にあります。
+
+## このアプリについて
+
+Android 向けのマスコットアプリです。ほかのアプリの上（`TYPE_APPLICATION_OVERLAY`）にミニキャラを出し、音楽に合わせて口パク・揺れ・音符を出します。
+デスクトップ版（Electron、`s-lifecore/desktop-mascot`）の `renderer.js` の立ち絵の部分を Kotlin に移したもので、動きの数値はデスクトップ版にそろえています。
+
+- 言語は Kotlin、画面は View（Compose は使っていない）。依存は `androidx.core` と `appcompat` だけ
+- minSdk 26 / targetSdk 35
+
+## ファイル構成
+
+| ファイル | 役割 |
+| --- | --- |
+| `MainActivity.kt` | 設定画面（コードで組み立てている。レイアウト XML はない） |
+| `MascotService.kt` | 常駐サービス。オーバーレイのウィンドウ、通知、一緒に聴くモード、自分の曲の再生 |
+| `MascotView.kt` | キャラの描画と動き（まばたき・口パク・表情・揺れ・音符・吹き出し・タッチ） |
+| `Audio.kt` | `MusicState`（サービス → View の受け渡し）、`AudioMeter`（拍・歌声の検出）、`Analyzer`（Visualizer） |
+| `Characters.kt` | キャラ一覧の読み込みと「今日の子」の選び方 |
+| `Prefs.kt` | 設定の保存 |
+| `MediaListener.kt` | 通知へのアクセスを許可してもらうためだけの空のサービス（MediaSessionManager に必要） |
+| `MascotTileService.kt` | クイック設定のタイル |
+| `UpdateChecker.kt` | GitHub Releases の新しい版の確認 |
+| `assets/characters/` | キャラ画像と `characters.json`（デスクトップ版からコピー） |
+| `res/raw/test_humming.wav` | テスト用ハミング（自作の合成音） |
+
+## 設計上の約束
+
+- **キャラの選び方（`dailyPick`）はデスクトップ版と同じ計算にしておく。** `characters.json` の順番を変えると、PC と違う子になります
+- `characters.json` と画像はデスクトップ版と同じものを使います。キャラを足すときは両方にそろえて足してください
+- 動きの計算（バネ）は 1 秒 60 回の固定ステップです（`MascotView.physics`）。画面のリフレッシュレートで動きの速さが変わらないようにしています
+- Visualizer が使えない端末・権限がないときも、「それらしいリズム」で動くようにしておく（`MusicState.live == false` のとき）
+- 常駐（フォアグラウンドサービス）は、設定画面など**アプリが前にいるとき**に始めます。Android 14 以降はマイクの種類を付けるのに必要で、Android 15 以降は裏から始められないためです。タイルからは設定画面を一瞬開いて始めています
+- 隠すときはウィンドウを外します（見えないウィンドウが残ると、下のアプリをタップできなくなる）
+
+## 守ること
+
+- 既存の作品のキャラクターの画像を入れない。組み込みキャラはオリジナルだけ
+- 権利のある曲をリポジトリに入れない
+- 署名の鍵（`.jks`）やパスワードをリポジトリに入れない。鍵は GitHub の Secrets（`KEYSTORE_BASE64`・`KEYSTORE_PASSWORD`・`KEY_ALIAS`・`KEY_PASSWORD`）に置く
+- 文言は日本語。ユーザー向けの言葉はやさしく短く
+- 版を出すときは `versionCode` を 1 増やし、`versionName` とタグ（`v0.1.1` など）をそろえる
+
+## ビルドと確認
+
+```bash
+./gradlew assembleDebug
+```
+
+テストの仕組みはまだありません。実機かエミュレーターで動きを確認してください。push すると GitHub Actions（`.github/workflows/android.yml`）が APK を作ります。

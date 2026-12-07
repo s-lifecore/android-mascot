@@ -1,0 +1,68 @@
+package com.slifecore.mascot
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** 自分で追加した曲（ファイルの場所と表示名） */
+data class Song(val uri: String, val name: String)
+
+/** 設定の保存場所 */
+class Prefs(context: Context) {
+    private val sp = context.applicationContext.getSharedPreferences("mascot", Context.MODE_PRIVATE)
+
+    var charMode: String
+        get() = sp.getString("charMode", "daily") ?: "daily"
+        set(v) = sp.edit().putString("charMode", v).apply()
+    var charFixed: String?
+        get() = sp.getString("charFixed", null)
+        set(v) = sp.edit().putString("charFixed", v).apply()
+    var overrideDate: String?
+        get() = sp.getString("overrideDate", null)
+        set(v) = sp.edit().putString("overrideDate", v).apply()
+    var overrideName: String?
+        get() = sp.getString("overrideName", null)
+        set(v) = sp.edit().putString("overrideName", v).apply()
+
+    /** 一緒に聴くモード（ほかのアプリの音楽に乗る）。最初からオン */
+    var listen: Boolean
+        get() = sp.getBoolean("listen", true)
+        set(v) = sp.edit().putBoolean("listen", v).apply()
+
+    /** キャラの背の高さ（dp） */
+    var sizeDp: Int
+        get() = sp.getInt("sizeDp", 150)
+        set(v) = sp.edit().putInt("sizeDp", v).apply()
+
+    /** 画面上の位置（左上の座標、px）。-1 なら右下に置く */
+    var posX: Int
+        get() = sp.getInt("posX", -1)
+        set(v) = sp.edit().putInt("posX", v).apply()
+    var posY: Int
+        get() = sp.getInt("posY", -1)
+        set(v) = sp.edit().putInt("posY", v).apply()
+
+    var songs: List<Song>
+        get() {
+            val raw = sp.getString("songs", null) ?: return emptyList()
+            return try {
+                val arr = JSONArray(raw)
+                (0 until arr.length()).map {
+                    val o = arr.getJSONObject(it)
+                    Song(o.getString("uri"), o.getString("name"))
+                }
+            } catch (e: Exception) {
+                emptyList()
+            }
+        }
+        set(list) {
+            val arr = JSONArray()
+            list.forEach { arr.put(JSONObject().put("uri", it.uri).put("name", it.name)) }
+            sp.edit().putString("songs", arr.toString()).apply()
+        }
+
+    /** 新しい版を最後に確かめた時刻 */
+    var lastUpdateCheck: Long
+        get() = sp.getLong("lastUpdateCheck", 0L)
+        set(v) = sp.edit().putLong("lastUpdateCheck", v).apply()
+}

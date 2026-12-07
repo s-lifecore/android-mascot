@@ -1,0 +1,99 @@
+# スマホマスコット（Android版）
+
+スマホの画面にミニキャラが立っていて、音楽を流すと一緒にノってくれるアプリです。
+[デスクトップマスコット](https://github.com/s-lifecore/desktop-mascot) の Android 版で、キャラ（60人）も動きも同じです。
+
+## できること
+
+- ほかのアプリの上に、キャラだけが表示されます（背景は透明）
+- まばたき（ときどき2回続けて）、呼吸、ゆらゆら、ときどき体を傾けるくせ。待機中はにっこり・ウインク・鼻歌・あくび
+- **一緒に聴くモード**：Spotify・YouTube・Apple Music など、どのアプリで流した曲にも反応します。低音から拍を見つけて左右に揺れ、歌声に合わせて口ずさみます。頭の上に曲名が出ます
+- **歌わせる**：スマホに入っている曲を選ぶと、腕を振って口をはっきり動かして歌います
+- 歌っている・聴いているときは、頭の上に音符がふわふわ浮かびます
+- タップでぴょんと跳ねる、ドラッグで好きな場所に移動、長押しで設定画面
+- 日替わりの「今日の子」。デスクトップ版と同じ決め方なので、PC と同じ日には同じ子が出てきます
+- 通知から「隠す／出す」「しまう」、クイック設定のタイルから「出す／しまう」
+- 新しい版が出ると、設定画面に「新しい版があります」と出ます
+
+## インストール
+
+1. [Releases](https://github.com/s-lifecore/android-mascot/releases) から `AndroidMascot-〇〇.apk` をスマホでダウンロードして開きます
+2. 「この提供元のアプリを許可」を聞かれたら、許可してインストールします
+3. アプリを開いて、「準備」の項目を上から許可し、「キャラを出す」を押します
+
+更新するときも、新しい APK を開くだけです（設定はそのまま残ります）。
+
+## 許可してもらうもの
+
+| 項目 | 何に使うか | なくても動く？ |
+| --- | --- | --- |
+| ほかのアプリの上に表示 | キャラを画面に出す | 必須 |
+| マイク | 流れている音の大きさと拍を調べて、口パクと揺れを合わせる。**録音・保存はしません** | 動きます（それらしいリズムで揺れます） |
+| 通知へのアクセス | 再生中の曲名と再生状態を知る（通知の中身は読みません） | 動きます（曲名が出ません） |
+| 通知 | 「隠す」「しまう」のボタンを出す | 動きます |
+
+### 「通知へのアクセス」が許可できないとき
+
+Android 13 以降では、ストア以外から入れたアプリは「制限付き設定」になっていて、そのままでは許可できません。
+設定画面の「アプリ情報を開く」→ 右上の︙ →「制限付き設定を許可」を押してから、もう一度「設定を開く」で許可してください。
+
+## しくみ（ほかのアプリの音に反応するまで）
+
+- 音楽が流れているかは、`AudioManager.isMusicActive()` と、再生中のメディア（`MediaSessionManager`）で見ています
+- 音の中身は `Visualizer`（端末全体の出力、session 0）で調べ、デスクトップ版と同じ方法で拍と歌声を見つけています
+- 端末によっては `Visualizer` が使えない・無音しか返さないことがあります。そのときは、1分に112拍くらいのリズムで揺れて口ずさみます
+
+## 開発
+
+Android Studio で開くか、次のコマンドで APK を作れます（JDK 17 が必要です）。
+
+```bash
+./gradlew assembleDebug     # app/build/outputs/apk/debug/ にできる
+./gradlew installDebug      # USB でつないだスマホに入れる
+```
+
+デバッグ版は `com.slifecore.mascot.debug` という別のアプリとして入るので、配布版と並べて試せます。
+
+### 新しい版を出す
+
+1. `app/build.gradle.kts` の `versionCode` を 1 増やし、`versionName` を上げます（例：`0.1.0` → `0.1.1`）
+2. commit して push し、同じ番号のタグを push します
+   ```bash
+   git tag v0.1.1
+   git push origin v0.1.1
+   ```
+3. GitHub Actions が APK を作り、Releases に公開します（先に「署名の鍵を用意する」が必要です）
+
+### 署名の鍵を用意する（最初の1回だけ）
+
+配布用の APK は、自分だけが持つ鍵で署名します。鍵はリポジトリには入れず、GitHub の Secrets に置きます。
+鍵がないあいだは、push するたびに動作確認用のデバッグ版（`AndroidMascot-〇〇-debug.apk`）が Actions の成果物にできます。
+
+1. 鍵を作ります（PowerShell。JDK か Android Studio に入っている `keytool` を使います）
+   ```powershell
+   keytool -genkeypair -v -keystore mascot-release.jks -alias mascot -keyalg RSA -keysize 2048 -validity 10000
+   ```
+   パスワードを2回と、名前などを聞かれます（名前などは空のままでも大丈夫です）
+2. GitHub の Secrets に登録します（`gh` コマンドを使う場合）
+   ```powershell
+   [Convert]::ToBase64String([IO.File]::ReadAllBytes("mascot-release.jks")) | gh secret set KEYSTORE_BASE64 -R s-lifecore/android-mascot
+   gh secret set KEYSTORE_PASSWORD -R s-lifecore/android-mascot   # 1. で決めたパスワード
+   gh secret set KEY_ALIAS -R s-lifecore/android-mascot -b mascot
+   gh secret set KEY_PASSWORD -R s-lifecore/android-mascot        # 1. と同じパスワード
+   ```
+   ブラウザなら、リポジトリの Settings → Secrets and variables → Actions から同じ4つを登録します
+3. `mascot-release.jks` とパスワードは、なくさないように大事に保管してください。**鍵をなくすと、上書き更新できなくなります**（一度アンインストールが必要になります）
+
+手元で配布用の APK を作りたいときは、`keystore/keystore.properties`（Git には入りません）に次のように書きます。
+
+```properties
+storeFile=keystore/mascot-release.jks
+storePassword=〇〇
+keyAlias=mascot
+keyPassword=〇〇
+```
+
+## キャラと曲の権利
+
+- 組み込みのキャラはすべてオリジナルです（デスクトップ版と同じ画像）
+- 曲は、自分で作った曲、著作権が切れた曲、歌声合成での利用が許可されている曲を使ってください。市販の曲は自分で楽しむだけにして、録画を SNS に上げないでください

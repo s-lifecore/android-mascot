@@ -1,0 +1,146 @@
+package com.slifecore.mascot
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.PointF
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** キャラ1人分の設定（デスクトップ版の characters.json と同じ形） */
+data class CharacterInfo(
+    val key: String,
+    val label: String,
+    val group: String,
+    val file: String,
+    /** 向かって左の目・右の目の中心（画像のピクセル座標）。null なら「揺れのみ」の子 */
+    val eyes: List<PointF>?,
+    val eyeRx: Float,
+    val eyeRy: Float,
+    val mouth: PointF?,
+    val lash: Int,
+) {
+    val swayOnly: Boolean get() = eyes == null
+    val menuLabel: String get() = if (swayOnly) "$label（揺れのみ）" else label
+}
+
+/**
+ * キャラの一覧と「今日の子」の選び方。
+ * 日替わりの決め方はデスクトップ版（main.js の dailyPick）と同じなので、
+ * PC とスマホで同じ日には同じ子が出てくる（PC に自分のキャラを足していなければ）。
+ */
+object Characters {
+    private var cache: List<CharacterInfo>? = null
+
+    fun all(context: Context): List<CharacterInfo> {
+        cache?.let { return it }
+        val text = context.assets.open("characters/characters.json").bufferedReader().use { it.readText() }
+        val json = JSONObject(text)
+        val list = mutableListOf<CharacterInfo>()
+        val keys = json.keys() // 書いてある順（Android の JSONObject は順番を保つ）
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val o = json.getJSONObject(key)
+            val eyes = o.optJSONArray("eyes")?.let { arr ->
+                (0 until arr.length()).map { i ->
+                    val p = arr.getJSONArray(i)
+                    PointF(p.getDouble(0).toFloat(), p.getDouble(1).toFloat())
+                }
+            }
+            val mouth = o.optJSONArray("mouth")?.let { PointF(it.getDouble(0).toFloat(), it.getDouble(1).toFloat()) }
+            val lash = try {
+                Color.parseColor(o.optString("lash", "#3a2f3d"))
+            } catch (e: IllegalArgumentException) {
+                Color.rgb(0x3a, 0x2f, 0x3d)
+            }
+            list += CharacterInfo(
+                key = key,
+                label = o.optString("label", key),
+                group = o.optString("group", "そのほか"),
+                file = o.getString("file"),
+                eyes = if (eyes != null && eyes.size == 2) eyes else null,
+                eyeRx = o.optDouble("eyeRx", 15.0).toFloat(),
+                eyeRy = o.optDouble("eyeRy", 13.0).toFloat(),
+                mouth = mouth,
+                lash = lash,
+            )
+        }
+        cache = list
+        return list
+    }
+
+    fun find(context: Context, key: String?): CharacterInfo? = all(context).firstOrNull { it.key == key }
+
+    fun loadBitmap(context: Context, info: CharacterInfo): Bitmap =
+        context.assets.open("characters/" + info.file).use { BitmapFactory.decodeStream(it) }
+
+    fun today(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+
+    /** 日付から決まる「今日の子」（FNV-1a。デスクトップ版と同じ計算） */
+    fun dailyPick(names: List<String>, date: String): String {
+        var h = 0x811C9DC5.toInt()
+        for (ch in date) h = (h xor ch.code) * 16777619
+        val u = h.toLong() and 0xFFFFFFFFL
+        return names[(u % names.size).toInt()]
+    }
+
+    // ---------- 選び方（デスクトップ版の右クリック →「キャラを変える」と同じ） ----------
+
+    fun current(context: Context): CharacterInfo {
+        val list = all(context)
+        val names = list.map { it.key }
+        val p = Prefs(context)
+        val key = when {
+            p.charMode == "fixed" && p.charFixed in names -> p.charFixed
+            p.overrideDate == today() && p.overrideName in names -> p.overrideName
+            else -> dailyPick(names, today())
+        }
+        return list.first { it.key == key }
+    }
+
+    /** 一覧から選ぶ：固定中ならその子に固定、そうでなければ今日のあいだだけその子 */
+    fun choose(context: Context, key: String) {
+        val p = Prefs(context)
+        if (p.charMode == "fixed") {
+            p.charFixed = key
+        } else {
+            p.overrideDate = today()
+            p.overrideName = key
+        }
+    }
+
+    fun random(context: Context) {
+        val list = all(context)
+        val cur = current(context).key
+        val others = list.filter { it.key != cur }
+        choose(context, others.random().key)
+    }
+
+    fun setFixed(context: Context, on: Boolean) {
+        val p = Prefs(context)
+        if (on) {
+            p.charFixed = current(context).key
+            p.charMode = "fixed"
+        } else {
+            val keep = p.charFixed ?: current(context).key
+            p.charMode = "daily"
+            p.overrideDate = today()
+            p.overrideName = keep
+        }
+    }
+
+    fun backToDaily(context: Context) {
+        val p = Prefs(context)
+        p.charMode = "daily"
+        p.overrideDate = null
+        p.overrideName = null
+    }
+
+    fun canGoBackToDaily(context: Context): Boolean {
+        val p = Prefs(context)
+        return p.charMode == "fixed" || p.overrideDate == today()
+    }
+}

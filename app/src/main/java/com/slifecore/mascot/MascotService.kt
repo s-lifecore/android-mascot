@@ -1,0 +1,594 @@
+package com.slifecore.mascot
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.graphics.PixelFormat
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.media.MediaMetadata
+import android.media.MediaPlayer
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
+import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.SystemClock
+import android.provider.Settings
+import android.util.Log
+import android.view.Gravity
+import android.view.WindowManager
+import android.widget.Toast
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import kotlin.math.roundToInt
+
+/**
+ * キャラをほかのアプリの上に出し続ける常駐サービス。
+ * 音の解析（一緒に聴くモード・自分の曲）と、通知の操作ボタンもここで持つ。
+ */
+class MascotService : Service(), MascotView.Host {
+
+    companion object {
+        private const val TAG = "MascotService"
+        private const val CHANNEL = "mascot"
+        private const val NOTIFY_ID = 1
+
+        const val ACTION_SHOW = "com.slifecore.mascot.SHOW"
+        const val ACTION_QUIT = "com.slifecore.mascot.QUIT"
+        const val ACTION_TOGGLE_HIDE = "com.slifecore.mascot.TOGGLE_HIDE"
+        const val ACTION_REFRESH = "com.slifecore.mascot.REFRESH"
+        const val ACTION_PLAY = "com.slifecore.mascot.PLAY"
+        const val ACTION_STOP_SONG = "com.slifecore.mascot.STOP_SONG"
+        const val ACTION_RESET_POSITION = "com.slifecore.mascot.RESET_POSITION"
+        const val EXTRA_URI = "uri"
+        const val EXTRA_NAME = "name"
+
+        /** 出ているかどうか（設定画面の表示用） */
+        @Volatile var running = false
+            private set
+        @Volatile var hidden = false
+            private set
+        @Volatile var playingName: String? = null
+            private set
+
+        /** 出す（すでに出ていれば、設定を読み直す） */
+        fun show(context: Context) {
+            ContextCompat.startForegroundService(context, Intent(context, MascotService::class.java).setAction(ACTION_SHOW))
+        }
+
+        /** 出ているときだけ命令を送る */
+        fun send(context: Context, action: String, extras: Intent.() -> Unit = {}) {
+            if (!running) return
+            val i = Intent(context, MascotService::class.java).setAction(action)
+            i.extras()
+            try {
+                context.startService(i)
+            } catch (e: IllegalStateException) {
+                Log.w(TAG, "send $action", e)
+            }
+        }
+
+        fun hasRecordPermission(context: Context) =
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+        fun hasNotificationAccess(context: Context) =
+            NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
+    }
+
+    private val handler = Handler(Looper.getMainLooper())
+    private lateinit var wm: WindowManager
+    private lateinit var audio: AudioManager
+    private lateinit var prefs: Prefs
+    private var view: MascotView? = null
+    private var lp: WindowManager.LayoutParams? = null
+    private var attached = false
+
+    // 自分の曲
+    private var player: MediaPlayer? = null
+    private var songAnalyzer: Analyzer? = null
+    private var focusRequest: AudioFocusRequest? = null
+
+    // 一緒に聴くモード
+    private var listenAnalyzer: Analyzer? = null
+    private var listenTriedAt = 0L
+    private var nowTitle: String? = null
+    private var nowArtist: String? = null
+    private var groovingUntil = 0L
+    private var screenOn = true
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        audio = getSystemService(AUDIO_SERVICE) as AudioManager
+        prefs = Prefs(this)
+        createChannel()
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+        }
+        ContextCompat.registerReceiver(this, screenReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // 先に常駐を始める（startForegroundService から 5 秒以内に必要）
+        promote()
+        if (!Settings.canDrawOverlays(this)) {
+            Toast.makeText(this, "「ほかのアプリの上に表示」を許可してください", Toast.LENGTH_LONG).show()
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        val wasRunning = running
+        running = true
+        when (intent?.action) {
+            ACTION_QUIT -> {
+                quit()
+                return START_NOT_STICKY
+            }
+            ACTION_TOGGLE_HIDE -> setHidden(!hidden)
+            ACTION_PLAY -> {
+                setHidden(false)
+                val uri = intent.getStringExtra(EXTRA_URI)
+                playSong(uri?.let { Uri.parse(it) }, intent.getStringExtra(EXTRA_NAME) ?: "曲")
+            }
+            ACTION_STOP_SONG -> stopSong()
+            ACTION_RESET_POSITION -> {
+                prefs.posX = -1
+                prefs.posY = -1
+                setHidden(false)
+                applyLayout(resetPosition = true)
+            }
+            ACTION_SHOW -> {
+                if (wasRunning && attached) view?.surprise()
+                setHidden(false)
+            }
+        }
+        ensureView()
+        refresh()
+        startPolling()
+        updateNotification()
+        return START_NOT_STICKY
+    }
+
+    override fun onDestroy() {
+        running = false
+        handler.removeCallbacksAndMessages(null)
+        stopSong()
+        releaseListen()
+        removeView()
+        try {
+            unregisterReceiver(screenReceiver)
+        } catch (e: IllegalArgumentException) {
+            Log.w(TAG, "unregister", e)
+        }
+        MusicState.grooving = false
+        MusicState.singing = false
+        MusicState.label = null
+        super.onDestroy()
+    }
+
+    private fun quit() {
+        running = false
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    // ---------- 常駐の通知 ----------
+
+    private fun createChannel() {
+        val ch = NotificationChannel(CHANNEL, "マスコット", NotificationManager.IMPORTANCE_LOW).apply {
+            description = "キャラが出ているあいだ表示されます"
+            setShowBadge(false)
+        }
+        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(ch)
+    }
+
+    private fun servicePending(action: String, code: Int): PendingIntent =
+        PendingIntent.getService(
+            this, code, Intent(this, MascotService::class.java).setAction(action),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+    private fun buildNotification(): Notification {
+        val open = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val name = view?.currentKey?.let { Characters.find(this, it)?.label } ?: ""
+        val text = when {
+            playingName != null -> "♪ $playingName を歌っています"
+            hidden -> "いまは隠れています"
+            else -> "$name が出ています"
+        }
+        val b = NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_note)
+            .setContentTitle(getString(R.string.app_name))
+            .setContentText(text)
+            .setContentIntent(open)
+            .setOngoing(true)
+            .setSilent(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .addAction(0, if (hidden) "出す" else "隠す", servicePending(ACTION_TOGGLE_HIDE, 1))
+        if (playingName != null) b.addAction(0, "歌うのをやめる", servicePending(ACTION_STOP_SONG, 3))
+        b.addAction(0, "しまう", servicePending(ACTION_QUIT, 2))
+        return b.build()
+    }
+
+    /** 常駐を始める。マイクの権限があれば、音を調べるための種類も付ける（Android 14 以降で必要） */
+    private fun promote() {
+        val n = buildNotification()
+        if (Build.VERSION.SDK_INT >= 34) {
+            val base = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            val withMic = if (hasRecordPermission(this)) base or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else base
+            try {
+                ServiceCompat.startForeground(this, NOTIFY_ID, n, withMic)
+            } catch (e: Exception) {
+                // アプリが裏にいるときはマイクの種類を付けられない。付けずに続ける
+                Log.w(TAG, "startForeground(mic)", e)
+                ServiceCompat.startForeground(this, NOTIFY_ID, n, base)
+            }
+        } else {
+            startForeground(NOTIFY_ID, n)
+        }
+    }
+
+    private fun updateNotification() {
+        if (!running) return
+        try {
+            NotificationManagerCompat.from(this).notify(NOTIFY_ID, buildNotification())
+        } catch (e: SecurityException) {
+            // 通知の権限がなくても、常駐そのものは動く
+        }
+    }
+
+    // ---------- キャラのウィンドウ ----------
+
+    private fun ensureView() {
+        if (view != null) return
+        val v = MascotView(this, this)
+        view = v
+        val info = Characters.current(this)
+        v.setCharacter(info, Characters.loadBitmap(this, info))
+        v.setCharHeight(prefs.sizeDp * resources.displayMetrics.density)
+        @Suppress("DEPRECATION")
+        val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
+        lp = WindowManager.LayoutParams(
+            v.desiredWidth(), v.desiredHeight(),
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            flags,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            title = "Mascot"
+        }
+        applyLayout(resetPosition = prefs.posX < 0)
+        if (!hidden) attachView()
+    }
+
+    private fun attachView() {
+        val v = view ?: return
+        val p = lp ?: return
+        if (attached) return
+        try {
+            wm.addView(v, p)
+            attached = true
+            if (screenOn) v.start()
+        } catch (e: Exception) {
+            Log.e(TAG, "addView", e)
+            Toast.makeText(this, "キャラを出せませんでした", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun removeView() {
+        val v = view ?: return
+        v.stop()
+        if (attached) {
+            try {
+                wm.removeView(v)
+            } catch (e: Exception) {
+                Log.w(TAG, "removeView", e)
+            }
+            attached = false
+        }
+    }
+
+    private fun setHidden(h: Boolean) {
+        if (hidden == h) return
+        hidden = h
+        if (h) removeView() else attachView()
+        updateNotification()
+    }
+
+    private fun screenSize(): Pair<Int, Int> {
+        val dm = resources.displayMetrics
+        return dm.widthPixels to dm.heightPixels
+    }
+
+    /** 大きさと位置をウィンドウに反映する。位置は画面からはみ出さないようにする */
+    private fun applyLayout(resetPosition: Boolean = false) {
+        val v = view ?: return
+        val p = lp ?: return
+        p.width = v.desiredWidth()
+        p.height = v.desiredHeight()
+        val (sw, sh) = screenSize()
+        if (resetPosition) {
+            // 右下（ナビゲーションバーの少し上）
+            val d = resources.displayMetrics.density
+            p.x = sw - p.width - (8 * d).roundToInt()
+            p.y = sh - p.height - (72 * d).roundToInt()
+        } else {
+            p.x = prefs.posX
+            p.y = prefs.posY
+        }
+        clampPosition(p, sw, sh)
+        if (attached) {
+            try {
+                wm.updateViewLayout(v, p)
+            } catch (e: Exception) {
+                Log.w(TAG, "updateViewLayout", e)
+            }
+        }
+        prefs.posX = p.x
+        prefs.posY = p.y
+    }
+
+    private fun clampPosition(p: WindowManager.LayoutParams, sw: Int, sh: Int) {
+        // 半分くらいまでは画面の外に出してもよい（端に寄せて置けるように）
+        p.x = p.x.coerceIn(-p.width / 2, sw - p.width / 2)
+        p.y = p.y.coerceIn(0, sh - p.height / 3)
+    }
+
+    override fun windowX(): Int = lp?.x ?: 0
+    override fun windowY(): Int = lp?.y ?: 0
+
+    override fun moveWindow(x: Int, y: Int) {
+        val v = view ?: return
+        val p = lp ?: return
+        p.x = x
+        p.y = y
+        val (sw, sh) = screenSize()
+        clampPosition(p, sw, sh)
+        if (attached) wm.updateViewLayout(v, p)
+    }
+
+    override fun dragEnded() {
+        val p = lp ?: return
+        prefs.posX = p.x
+        prefs.posY = p.y
+    }
+
+    override fun openSettings() {
+        val i = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            startActivity(i)
+        } catch (e: Exception) {
+            Log.w(TAG, "openSettings", e)
+        }
+    }
+
+    /** 設定画面での変更（キャラ・大きさ・一緒に聴くモード）を反映する */
+    private fun refresh() {
+        val v = view ?: return
+        val info = Characters.current(this)
+        if (v.currentKey != info.key) v.setCharacter(info, Characters.loadBitmap(this, info))
+        v.setCharHeight(prefs.sizeDp * resources.displayMetrics.density)
+        applyLayout()
+        updateListen()
+        updateNotification()
+    }
+
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            screenOn = intent.action != Intent.ACTION_SCREEN_OFF
+            val v = view ?: return
+            if (screenOn && attached) v.start() else v.stop()
+        }
+    }
+
+    // ---------- 1 秒ごとの見回り（日付が変わったか・音楽が流れているか） ----------
+
+    private var polling = false
+    private val poll = object : Runnable {
+        override fun run() {
+            if (!running) return
+            updateListen()
+            val v = view
+            if (v != null) {
+                val info = Characters.current(this@MascotService)
+                if (v.currentKey != info.key) {
+                    // 起動したまま日付が変わったら、次の子に交代
+                    v.setCharacter(info, Characters.loadBitmap(this@MascotService, info))
+                    applyLayout()
+                    updateNotification()
+                }
+            }
+            handler.postDelayed(this, 1000)
+        }
+    }
+
+    private fun startPolling() {
+        if (polling) return
+        polling = true
+        handler.post(poll)
+    }
+
+    // ---------- 一緒に聴くモード ----------
+
+    private fun updateListen() {
+        val on = prefs.listen
+        val now = SystemClock.uptimeMillis()
+        if (!on || !screenOn) {
+            releaseListen()
+        } else if (listenAnalyzer == null && hasRecordPermission(this) && now - listenTriedAt > 10000) {
+            // 端末全体の音（session 0）を調べる。作れない端末では、それらしいリズムで動く
+            listenTriedAt = now
+            listenAnalyzer = Analyzer.tryCreate(0) { f -> onListenFrame(f) }
+        }
+
+        // 再生中の曲（通知へのアクセスがあれば曲名も分かる）
+        var sessionPlaying = false
+        nowTitle = null
+        nowArtist = null
+        if (on && hasNotificationAccess(this)) {
+            try {
+                val msm = getSystemService(MEDIA_SESSION_SERVICE) as MediaSessionManager
+                val list = msm.getActiveSessions(ComponentName(this, MediaListener::class.java))
+                val c = list.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING && it.packageName != packageName }
+                if (c != null) {
+                    sessionPlaying = true
+                    val md = c.metadata
+                    nowTitle = md?.getString(MediaMetadata.METADATA_KEY_TITLE)
+                    nowArtist = md?.getString(MediaMetadata.METADATA_KEY_ARTIST)
+                        ?: md?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
+                }
+            } catch (e: SecurityException) {
+                Log.w(TAG, "getActiveSessions", e)
+            }
+        }
+        val musicActive = player == null && audio.isMusicActive
+        val loud = now - MusicState.lastLoudAt < 1500
+        if (on && !MusicState.singing && (sessionPlaying || musicActive || loud)) groovingUntil = now + 1500
+        MusicState.grooving = on && !MusicState.singing && now < groovingUntil
+        if (!MusicState.singing) {
+            MusicState.live = listenAnalyzer != null && now - MusicState.lastLoudAt < 3000
+            MusicState.label = if (MusicState.grooving && !nowTitle.isNullOrBlank()) {
+                "♪ " + nowTitle + (if (!nowArtist.isNullOrBlank()) " / $nowArtist" else "")
+            } else {
+                null
+            }
+        }
+    }
+
+    private fun onListenFrame(f: AudioMeter.Frame) {
+        if (MusicState.singing) return
+        publish(f)
+    }
+
+    private fun publish(f: AudioMeter.Frame) {
+        MusicState.rms = f.rms
+        MusicState.level = f.level
+        MusicState.voice = f.voice
+        if (f.beat) MusicState.beatCount++
+        if (f.rms > 0.01f) MusicState.lastLoudAt = SystemClock.uptimeMillis()
+    }
+
+    private fun releaseListen() {
+        listenAnalyzer?.release()
+        listenAnalyzer = null
+        if (!MusicState.singing) {
+            MusicState.grooving = false
+            MusicState.live = false
+            MusicState.label = null
+            MusicState.clearAudio()
+        }
+    }
+
+    // ---------- 自分の曲を歌う ----------
+
+    /** uri が null ならテスト用ハミング */
+    private fun playSong(uri: Uri?, name: String) {
+        stopSong()
+        val mp = MediaPlayer()
+        player = mp
+        try {
+            mp.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build(),
+            )
+            if (uri == null) {
+                resources.openRawResourceFd(R.raw.test_humming).use { afd ->
+                    mp.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                }
+            } else {
+                mp.setDataSource(this, uri)
+            }
+            mp.setOnPreparedListener {
+                if (player !== it) return@setOnPreparedListener
+                requestFocus()
+                it.start()
+                playingName = name
+                MusicState.singing = true
+                MusicState.grooving = false
+                MusicState.label = "♪ $name"
+                if (hasRecordPermission(this)) {
+                    songAnalyzer = Analyzer.tryCreate(it.audioSessionId) { f -> publish(f) }
+                }
+                MusicState.live = songAnalyzer != null
+                updateNotification()
+            }
+            mp.setOnCompletionListener { stopSong() }
+            mp.setOnErrorListener { _, _, _ ->
+                Toast.makeText(this, "曲を再生できませんでした", Toast.LENGTH_SHORT).show()
+                stopSong()
+                true
+            }
+            mp.prepareAsync()
+        } catch (e: Exception) {
+            Log.w(TAG, "playSong", e)
+            Toast.makeText(this, "曲を開けませんでした（ファイルが移動したかもしれません）", Toast.LENGTH_LONG).show()
+            stopSong()
+        }
+    }
+
+    private fun stopSong() {
+        songAnalyzer?.release()
+        songAnalyzer = null
+        player?.let {
+            try {
+                it.stop()
+            } catch (e: IllegalStateException) {
+                // 準備中に止めたとき
+            }
+            it.release()
+        }
+        player = null
+        abandonFocus()
+        val was = playingName != null
+        playingName = null
+        MusicState.singing = false
+        MusicState.live = false
+        MusicState.label = null
+        MusicState.clearAudio()
+        if (was) updateNotification()
+    }
+
+    private fun requestFocus() {
+        val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(
+                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build(),
+            )
+            .setOnAudioFocusChangeListener { change ->
+                // ほかのアプリが再生を始めたら、こちらは歌うのをやめる
+                if (change == AudioManager.AUDIOFOCUS_LOSS) handler.post { stopSong() }
+            }
+            .build()
+        focusRequest = req
+        audio.requestAudioFocus(req)
+    }
+
+    private fun abandonFocus() {
+        focusRequest?.let { audio.abandonAudioFocusRequest(it) }
+        focusRequest = null
+    }
+}

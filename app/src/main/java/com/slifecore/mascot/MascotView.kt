@@ -1,0 +1,680 @@
+package com.slifecore.mascot
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.os.SystemClock
+import android.text.TextPaint
+import android.text.TextUtils
+import android.view.Choreographer
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.random.Random
+
+/**
+ * キャラを描いて動かす View。デスクトップ版 renderer.js の立ち絵の部分を Android に移したもの。
+ * 立ち絵（PNG）を描き、その上にまぶたと口を描き足して、まばたき・口パクをさせる。
+ */
+@SuppressLint("ViewConstructor")
+class MascotView(context: Context, private val host: Host) : View(context) {
+
+    interface Host {
+        /** いまのウィンドウの左上（px） */
+        fun windowX(): Int
+        fun windowY(): Int
+        fun moveWindow(x: Int, y: Int)
+        fun dragEnded()
+        fun openSettings()
+    }
+
+    private class Loaded(val info: CharacterInfo, val bmp: Bitmap, val skin: Int?)
+
+    private var cur: Loaded? = null
+
+    /** キャラの背の高さ（px） */
+    var charHeightPx = 400f
+        private set
+
+    private val density = resources.displayMetrics.density
+
+    // ---------- バネ：目標値に、少し遅れて・行き過ぎながら近づく（動きを人間っぽくする要） ----------
+    private class Spring {
+        var x = 0f
+        var v = 0f
+        fun step(target: Float, k: Float, damping: Float): Float {
+            v += (target - x) * k
+            v *= damping
+            x += v
+            return x
+        }
+    }
+
+    private val pose = Spring() // 0=待機 1=歌っている
+    private val sway = Spring()
+    private val mouth = Spring()
+    private val happy = Spring()
+    private val hopS = Spring().also { it.x = 1f }
+    private val lean = Spring()
+    private val kick = Spring() // 拍で跳ねる力
+
+    private var swayDir = 1f
+    private var seenBeat = 0
+    private var nextBlink = now() + 1500
+    private var blinkStart = -1L
+    private var doubleBlink = false
+    private var hopUntil = 0L
+    private var nextFidget = now() + 15000
+    private var fidgetTarget = 0f
+    private var fidgetUntil = 0L
+    private var musicUntil = 0L
+    private var lastActive = now()
+
+    // 待機中の表情（にっこり・ウインク・鼻歌・あくび）
+    private enum class ExprType { SMILE, WINK, HUM, YAWN, SURPRISE }
+    private class Expr(val type: ExprType, val start: Long, val end: Long)
+    private var expr: Expr? = null
+    private var nextExpr = now() + 6000
+
+    // それらしいリズム（本物の音のデータが取れないとき）
+    private var fakeNextBeat = 0L
+    private var fakeVoice = 0f
+
+    // 描画に使う値（毎フレーム計算する）
+    private var dBounce = 0f
+    private var dSway = 0f
+    private var dSx = 1f
+    private var dSy = 1f
+    private var dHopY = 0f
+    private var dEyeL = 0f
+    private var dEyeR = 0f
+    private var dHappy = false
+    private var dMouth = 0f
+    private var dRound = false
+
+    private fun now() = SystemClock.uptimeMillis()
+
+    // ---------- キャラ ----------
+
+    fun setCharacter(info: CharacterInfo, bmp: Bitmap) {
+        // まぶたを塗る肌の色は、両目のあいだの色を取る
+        val skin = info.eyes?.let { e ->
+            val sx = ((e[0].x + e[1].x) / 2).roundToInt().coerceIn(0, bmp.width - 1)
+            val sy = ((e[0].y + e[1].y) / 2).roundToInt().coerceIn(0, bmp.height - 1)
+            bmp.getPixel(sx, sy) or (0xFF shl 24)
+        }
+        val first = cur == null
+        cur = Loaded(info, bmp, skin)
+        if (!first) hop()
+        invalidate()
+    }
+
+    val currentKey: String? get() = cur?.info?.key
+
+    fun setCharHeight(px: Float) {
+        charHeightPx = px
+        invalidate()
+    }
+
+    /** ウィンドウの大きさ（キャラ＋上の余白（音符・曲名）＋足元） */
+    fun desiredWidth(): Int {
+        val c = cur ?: return (charHeightPx * 0.9f).roundToInt()
+        val charW = charHeightPx * c.bmp.width / c.bmp.height
+        return max(charW * 1.5f, charHeightPx * 0.95f).roundToInt()
+    }
+
+    fun desiredHeight(): Int = (charHeightPx * (1f + TOP_ROOM + FOOT_ROOM)).roundToInt()
+
+    fun hop() {
+        hopUntil = now() + 380
+    }
+
+    // ---------- 毎フレームの動き ----------
+
+    private var running = false
+    private var lastFrame = 0L
+    private var lastDraw = 0L
+    private var acc = 0f
+
+    private val frameCallback = object : Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            if (!running) return
+            Choreographer.getInstance().postFrameCallback(this)
+            onFrame()
+        }
+    }
+
+    fun start() {
+        if (running) return
+        running = true
+        lastFrame = now()
+        Choreographer.getInstance().postFrameCallback(frameCallback)
+    }
+
+    fun stop() {
+        running = false
+        Choreographer.getInstance().removeFrameCallback(frameCallback)
+    }
+
+    override fun onDetachedFromWindow() {
+        stop()
+        super.onDetachedFromWindow()
+    }
+
+    private fun onFrame() {
+        val t0 = now()
+        val dt = min(0.1f, (t0 - lastFrame) / 1000f)
+        lastFrame = t0
+        // 動きの計算は 1 秒に 60 回で固定する（画面が 120Hz でも動きの速さが変わらないように）
+        acc += dt
+        var steps = 0
+        while (acc >= STEP && steps < 6) {
+            physics(t0)
+            acc -= STEP
+            steps++
+        }
+        if (steps == 6) acc = 0f
+        updateNotes(t0, dt, MusicState.singing || isGrooving(t0))
+        // 待機中は 1 秒に 30 回だけ描く（電池のため）
+        val active = MusicState.singing || isGrooving(t0) || t0 < hopUntil + 400 || notes.isNotEmpty()
+        val interval = if (active) 15 else 32
+        if (t0 - lastDraw >= interval) {
+            lastDraw = t0
+            invalidate()
+        }
+    }
+
+    private fun isGrooving(t: Long) = !MusicState.singing && t < musicUntil
+
+    private fun physics(nowMs: Long) {
+        val t = nowMs / 1000f
+        val singing = MusicState.singing
+        if (MusicState.grooving) musicUntil = nowMs + 1500
+        val grooving = isGrooving(nowMs)
+        val live = MusicState.live
+
+        // 音の様子：本物のデータがあればそれ、なければそれらしいリズム
+        var level: Float
+        var voice: Float
+        var beat = false
+        if ((singing || grooving) && live) {
+            level = MusicState.level
+            voice = MusicState.voice
+            val bc = MusicState.beatCount
+            if (bc != seenBeat) {
+                seenBeat = bc
+                beat = true
+            }
+        } else if (singing || grooving) {
+            // 1 分に 112 拍くらいで揺れて、ときどき口ずさむ
+            if (nowMs >= fakeNextBeat) {
+                beat = true
+                fakeNextBeat = nowMs + 536
+                fakeVoice = if (Random.nextFloat() < 0.65f) 0.35f + Random.nextFloat() * 0.5f else 0f
+            }
+            fakeVoice *= 0.93f
+            voice = fakeVoice
+            level = if (singing) 0.15f + fakeVoice else 0.45f
+            seenBeat = MusicState.beatCount
+        } else {
+            level = 0f
+            voice = 0f
+            seenBeat = MusicState.beatCount
+        }
+
+        // 拍が来たら、跳ねる力を足して、揺れる向きを反対にする
+        if (beat) {
+            kick.v += 0.9f
+            swayDir = -swayDir
+        }
+        val k = max(0f, kick.step(0f, 0.18f, 0.7f))
+
+        val p = pose.step(if (singing) 1f else if (grooving) 0.7f else 0f, 0.05f, 0.8f)
+        val breath = sin(t * lerp(1.5f, 2.6f, p))
+
+        // たまに体を少し傾ける（待機中の「くせ」）
+        if (!singing && !grooving && nowMs > nextFidget) {
+            fidgetTarget = (if (Random.nextBoolean()) -1f else 1f) * (1.5f + Random.nextFloat() * 1.5f)
+            fidgetUntil = nowMs + 1200 + Random.nextLong(1200)
+            nextFidget = nowMs + 12000 + Random.nextLong(20000)
+        }
+        val ln = lean.step(if (nowMs < fidgetUntil) fidgetTarget else 0f, 0.03f, 0.85f)
+
+        // 揺れ：待機中はほんの少し。歌うときは一定のリズム＋拍、聴いているときは拍に合わせて左右に
+        val beatWave = if (singing) max(0f, sin(t * 4.4f)) else 0f
+        val swayMusic = if (singing) sin(t * 2.2f) * 2.6f else swayDir * 2.2f
+        val swayTarget = lerp(sin(t * 0.8f) * 0.6f, swayMusic, p) + ln
+        dSway = sway.step(swayTarget, 0.06f, 0.8f)
+
+        val kSize = charHeightPx / 380f
+
+        // ジャンプ（タップ・キャラ切替）
+        var hopY = 0f
+        if (nowMs < hopUntil) {
+            val e = 1f - (hopUntil - nowMs) / 380f
+            hopY = sin(e * PI.toFloat()) * 16f * kSize
+        }
+        val hs = hopS.step(if (nowMs < hopUntil) 0f else 1f, 0.2f, 0.6f) // 着地でつぶれて戻る
+        val land = (1f - clamp(hs, 0f, 1.2f)) * 0.06f
+        dHopY = hopY
+
+        dBounce = (p * beatWave * 4f + p * k * 6f) * kSize + hopY
+        val squash = p * (beatWave + k * 0.8f)
+        dSx = 1f - breath * 0.004f + land * 0.6f + squash * 0.01f
+        dSy = 1f + breath * 0.008f - land - squash * 0.015f
+
+        // 待機中の表情（曲が流れているあいだはお休み）
+        if (singing || grooving) {
+            lastActive = nowMs
+            if (expr != null && expr!!.type != ExprType.SMILE) expr = null
+        } else {
+            pickIdleExpr(nowMs)
+        }
+        val ex = exprState(nowMs)
+
+        // 目：まばたき＋にっこり目（歌っていて気持ちよさそうなとき・待機中の笑顔）
+        val enjoying = (singing || grooving) && level > 0.25f && sin(t * 0.8f) > (if (singing) 0.35f else 0.5f)
+        val hp = happy.step(if (enjoying || ex.happy > 0.5f) 1f else 0f, 0.12f, 0.6f)
+        val b = blinkAmount(nowMs)
+        dHappy = hp > 0.5f
+        dEyeL = max(b, ex.eyeL)
+        dEyeR = max(b, ex.eyeR)
+
+        // 口：自分の曲は声の大きさ、ほかのアプリの曲は歌声が出た瞬間に合わせて開く
+        val mouthTarget = when {
+            singing -> if (live) level else voice
+            grooving -> min(0.85f, voice * 1.1f)
+            else -> ex.mouth
+        }
+        dMouth = clamp(mouth.step(mouthTarget, if (mouthTarget > mouth.x) 0.45f else 0.25f, 0.5f), 0f, 1f)
+        dRound = ex.round && !singing
+    }
+
+    // ---------- 表情 ----------
+
+    private fun startExpr(type: ExprType, ms: Long) {
+        val n = now()
+        expr = Expr(type, n, n + ms)
+    }
+
+    private fun pickIdleExpr(n: Long) {
+        val e = expr
+        if (e != null && n < e.end) return
+        expr = null
+        if (n < nextExpr) return
+        val idleLong = n - lastActive > 60000
+        val r = Random.nextFloat()
+        when {
+            idleLong && r < 0.35f -> startExpr(ExprType.YAWN, 2600)
+            r < 0.45f -> startExpr(ExprType.SMILE, 1400 + Random.nextLong(900))
+            r < 0.65f -> startExpr(ExprType.WINK, 650)
+            else -> startExpr(ExprType.HUM, 2200 + Random.nextLong(1500))
+        }
+        nextExpr = n + 8000 + Random.nextLong(12000)
+    }
+
+    private class ExState(var eyeL: Float = 0f, var eyeR: Float = 0f, var happy: Float = 0f, var mouth: Float = 0f, var round: Boolean = false)
+
+    private fun exprState(n: Long): ExState {
+        val s = ExState()
+        val ex = expr ?: return s
+        val e = (n - ex.start).toFloat() / (ex.end - ex.start)
+        if (e < 0f || e > 1f) return s
+        val inout = min(1f, min(e / 0.15f, (1 - e) / 0.15f)) // 出だしと終わりをなめらかに
+        when (ex.type) {
+            ExprType.SMILE -> {
+                s.happy = inout
+                s.mouth = 0.45f * inout
+            }
+            ExprType.WINK -> {
+                s.eyeR = min(1f, sin(e * PI.toFloat()) * 1.6f)
+                s.mouth = 0.2f * inout
+            }
+            ExprType.HUM -> s.mouth = (0.12f + 0.18f * abs(sin((n - ex.start) / 160f))) * inout
+            ExprType.YAWN -> {
+                val k = sin(e * PI.toFloat())
+                s.eyeL = min(1f, k * 1.4f)
+                s.eyeR = s.eyeL
+                s.mouth = k
+                s.round = true
+            }
+            ExprType.SURPRISE -> {
+                s.mouth = 0.6f * inout
+                s.round = true
+            }
+        }
+        return s
+    }
+
+    /** まばたきの閉じ具合（0=開 1=閉）。速く閉じて、ゆっくり開く。たまに2回続ける */
+    private fun blinkAmount(n: Long): Float {
+        if (blinkStart < 0 && n > nextBlink) {
+            blinkStart = n
+            doubleBlink = Random.nextFloat() < 0.2f
+        }
+        if (blinkStart < 0) return 0f
+        val e = n - blinkStart
+        if (e < 0) return 0f
+        if (e < 70) return e / 70f
+        if (e < 100) return 1f
+        if (e < 240) return 1f - (e - 100) / 140f
+        if (doubleBlink) {
+            doubleBlink = false
+            blinkStart = n + 60
+        } else {
+            blinkStart = -1
+            nextBlink = n + 2200 + Random.nextLong(3800)
+        }
+        return 0f
+    }
+
+    // ---------- 音符 ----------
+
+    private class Note(var x: Float, var y: Float, val vx: Float, val vy: Float, var life: Float, val max: Float, val ch: String, val color: Int)
+
+    private val notes = ArrayList<Note>()
+    private var nextNote = 0L
+    private val noteColors = intArrayOf(
+        Color.HSVToColor(floatArrayOf(200f, 0.6f, 0.85f)),
+        Color.HSVToColor(floatArrayOf(330f, 0.6f, 0.9f)),
+        Color.HSVToColor(floatArrayOf(45f, 0.75f, 0.95f)),
+        Color.HSVToColor(floatArrayOf(160f, 0.6f, 0.8f)),
+    )
+
+    private fun updateNotes(n: Long, dt: Float, active: Boolean) {
+        if (active && n > nextNote) {
+            notes += Note(
+                x = (Random.nextFloat() - 0.5f) * 0.7f,
+                y = 0f,
+                vx = (Random.nextFloat() - 0.5f) * 12f,
+                vy = -(28f + Random.nextFloat() * 18f),
+                life = 0f,
+                max = 1.8f + Random.nextFloat() * 0.8f,
+                ch = if (Random.nextBoolean()) "♪" else "♫",
+                color = noteColors[Random.nextInt(noteColors.size)],
+            )
+            nextNote = n + 450 + Random.nextLong(600)
+        }
+        for (note in notes) {
+            note.life += dt
+            note.y += note.vy * dt
+            note.x += note.vx * dt / 100f
+        }
+        notes.removeAll { it.life > it.max }
+    }
+
+    // ---------- 描画 ----------
+
+    private val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val notePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.DEFAULT_BOLD
+        textAlign = Paint.Align.CENTER
+    }
+    private val noteStroke = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.DEFAULT_BOLD
+        textAlign = Paint.Align.CENTER
+        style = Paint.Style.STROKE
+        color = Color.argb(230, 255, 255, 255)
+    }
+    private val labelPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(0x4a, 0x3a, 0x44) }
+    private val labelBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(235, 255, 255, 255) }
+    private val labelBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        color = Color.argb(120, 0xe0, 0x70, 0x8a)
+    }
+    private val path = Path()
+    private val rect = RectF()
+    private val matrix = Matrix()
+    private val pts = FloatArray(2)
+    private var drawScale = 1f
+
+    override fun onDraw(canvas: Canvas) {
+        val c = cur ?: return
+        val img = c.bmp
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val kSize = charHeightPx / 380f
+        val scale = charHeightPx / img.height
+        val footX = w / 2
+        val footY = h - charHeightPx * FOOT_ROOM
+
+        // 足元の影（ジャンプすると小さく薄く）
+        fill.color = Color.BLACK
+        fill.alpha = (255 * 0.18f * clamp(1 - dHopY / (40 * kSize), 0f, 1f)).roundToInt()
+        val shW = img.width * scale * 0.32f * (1 - dHopY / (60 * kSize))
+        rect.set(footX - shW, footY - 2 * kSize - 5 * kSize, footX + shW, footY - 2 * kSize + 5 * kSize)
+        canvas.drawOval(rect, fill)
+        fill.alpha = 255
+
+        matrix.reset()
+        matrix.preTranslate(footX, footY - dBounce)
+        matrix.preRotate(dSway)
+        matrix.preScale(scale * dSx, scale * dSy)
+        matrix.preTranslate(-img.width / 2f, -img.height.toFloat())
+        drawScale = scale * min(dSx, dSy)
+
+        canvas.save()
+        canvas.concat(matrix)
+        canvas.drawBitmap(img, 0f, 0f, bmpPaint)
+        if (dHappy) drawEyes(canvas, c, 1f, 1f, true) else drawEyes(canvas, c, dEyeL, dEyeR, false)
+        drawMouth(canvas, c, dMouth, dRound)
+        canvas.restore()
+
+        // 頭の位置（音符と吹き出しの出どころ）
+        pts[0] = img.width / 2f
+        pts[1] = img.height * 0.12f
+        matrix.mapPoints(pts)
+        val headX = pts[0]
+        val headY = max(charHeightPx * 0.12f, pts[1])
+
+        if (notes.isNotEmpty()) drawNotes(canvas, headX, headY, img.width * scale, kSize)
+        MusicState.label?.let { drawLabel(canvas, it, headY) }
+    }
+
+    /** 小さく表示しているときも線や口が見えるように、少しだけ太く・大きくする */
+    private fun boost(c: Loaded): Float {
+        val shown = c.info.eyeRx * drawScale
+        return clamp(6f * density / 2f / shown, 1f, 1.8f)
+    }
+
+    private fun drawEyes(canvas: Canvas, c: Loaded, left: Float, right: Float, happyShape: Boolean) {
+        val eyes = c.info.eyes ?: return
+        val skin = c.skin ?: return
+        val rx = c.info.eyeRx
+        val ry = c.info.eyeRy
+        val u = rx / 15f // 目の大きさに合わせた単位（高画質の子は目も大きい）
+        for (i in 0..1) {
+            val amount = if (i == 0) left else right
+            if (amount < 0.02f) continue
+            val x = eyes[i].x
+            val y = eyes[i].y
+            // 目の範囲だけ、上から肌色で覆う（＝まぶたが下りてくる）
+            val top = y - ry - 2
+            val full = 2 * ry + 4
+            val lid = top + full * (if (amount >= 0.97f) 1f else amount * 0.9f)
+            canvas.save()
+            path.reset()
+            rect.set(x - rx - 1.5f, y - ry - 1.5f, x + rx + 1.5f, y + ry + 1.5f)
+            path.addOval(rect, Path.Direction.CW)
+            canvas.clipPath(path)
+            fill.color = skin
+            canvas.drawRect(x - rx - 3, top, x + rx + 3, lid, fill)
+            canvas.restore()
+            // まぶたの線
+            stroke.color = c.info.lash
+            stroke.strokeWidth = 2 * u * boost(c)
+            path.reset()
+            if (amount >= 0.97f) {
+                if (happyShape) {
+                    // にっこり目（∩）
+                    path.moveTo(x - rx * 0.8f, y + 3 * u)
+                    path.quadTo(x, y - 7 * u, x + rx * 0.8f, y + 3 * u)
+                } else {
+                    // 閉じた目（‿）
+                    path.moveTo(x - rx * 0.85f, y + 1 * u)
+                    path.quadTo(x, y + 6 * u, x + rx * 0.85f, y + 1 * u)
+                }
+            } else {
+                path.moveTo(x - rx, lid)
+                path.quadTo(x, lid + 2.5f * u, x + rx, lid)
+            }
+            canvas.drawPath(path, stroke)
+        }
+    }
+
+    /** open: 開き具合 0〜1。round: あくび・びっくりの丸い口 */
+    private fun drawMouth(canvas: Canvas, c: Loaded, open: Float, round: Boolean) {
+        val m = c.info.mouth ?: return
+        if (open < 0.04f || c.info.eyes == null) return
+        // 小さすぎて口が顔からはみ出して見えるときは描かない
+        if (c.info.eyeRx * drawScale < 2.5f) return
+        val u = c.info.eyeRx / 15f
+        val k = u * boost(c)
+        val rx = (if (round) 1.6f + open * 2.6f else 1.8f + open * 1.8f) * k
+        val ry = (if (round) 1.2f + open * 4.2f else 0.8f + open * 3.4f) * k
+        val cy = m.y + ry * 0.35f
+        rect.set(m.x - rx, cy - ry, m.x + rx, cy + ry)
+        fill.color = Color.rgb(0xa8, 0x45, 0x5b)
+        canvas.drawOval(rect, fill)
+        stroke.color = Color.rgb(0x5b, 0x2a, 0x33)
+        stroke.strokeWidth = 0.9f * k
+        canvas.drawOval(rect, stroke)
+    }
+
+    private fun drawNotes(canvas: Canvas, headX: Float, headY: Float, width: Float, kSize: Float) {
+        val size = max(12f * density, 26f * kSize)
+        notePaint.textSize = size
+        noteStroke.textSize = size
+        noteStroke.strokeWidth = size * 0.14f
+        val speed = max(0.7f, kSize)
+        for (n in notes) {
+            val k = n.life / n.max
+            val a = if (k < 0.15f) k / 0.15f else 1 - max(0f, (k - 0.6f) / 0.4f)
+            val alpha = (clamp(a, 0f, 1f) * 255).roundToInt()
+            val x = headX + n.x * width + sin(n.life * 4) * 4 * speed
+            val y = headY + n.y * speed
+            noteStroke.alpha = (alpha * 0.9f).roundToInt()
+            notePaint.color = n.color
+            notePaint.alpha = alpha
+            canvas.drawText(n.ch, x, y, noteStroke)
+            canvas.drawText(n.ch, x, y, notePaint)
+        }
+    }
+
+    /** 頭の上の吹き出し（曲名） */
+    private fun drawLabel(canvas: Canvas, text: String, headY: Float) {
+        labelPaint.textSize = 11f * density
+        labelBorder.strokeWidth = density
+        val padX = 8f * density
+        val maxW = width - padX * 2 - 4 * density
+        if (maxW <= 0) return
+        val shown = TextUtils.ellipsize(text, labelPaint, maxW, TextUtils.TruncateAt.END).toString()
+        val tw = labelPaint.measureText(shown)
+        val fm = labelPaint.fontMetrics
+        val th = fm.descent - fm.ascent
+        val boxH = th + 6 * density
+        val top = max(2 * density, headY - charHeightPx * 0.2f - boxH)
+        val cx = width / 2f
+        rect.set(cx - tw / 2 - padX, top, cx + tw / 2 + padX, top + boxH)
+        canvas.drawRoundRect(rect, boxH / 2, boxH / 2, labelBg)
+        canvas.drawRoundRect(rect, boxH / 2, boxH / 2, labelBorder)
+        canvas.drawText(shown, cx - tw / 2, top + 3 * density - fm.ascent, labelPaint)
+    }
+
+    // ---------- 指での操作 ----------
+    // タップ：ぴょんと跳ねて、にっこり。ドラッグ：好きな場所へ。長押し：設定を開く
+
+    private val slop = ViewConfiguration.get(context).scaledTouchSlop
+    private var downRawX = 0f
+    private var downRawY = 0f
+    private var downWinX = 0
+    private var downWinY = 0
+    private var dragging = false
+    private var longPressed = false
+    private val longPress = Runnable {
+        if (!dragging) {
+            longPressed = true
+            performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            host.openSettings()
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downRawX = e.rawX
+                downRawY = e.rawY
+                downWinX = host.windowX()
+                downWinY = host.windowY()
+                dragging = false
+                longPressed = false
+                postDelayed(longPress, ViewConfiguration.getLongPressTimeout().toLong())
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dx = e.rawX - downRawX
+                val dy = e.rawY - downRawY
+                if (!dragging && hypot(dx, dy) > slop) {
+                    dragging = true
+                    removeCallbacks(longPress)
+                }
+                if (dragging) host.moveWindow(downWinX + dx.roundToInt(), downWinY + dy.roundToInt())
+            }
+            MotionEvent.ACTION_UP -> {
+                removeCallbacks(longPress)
+                if (dragging) {
+                    host.dragEnded()
+                } else if (!longPressed) {
+                    hop()
+                    lastActive = now()
+                    if (!MusicState.singing && !MusicState.grooving) startExpr(ExprType.SMILE, 1500)
+                    performClick()
+                }
+                dragging = false
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                removeCallbacks(longPress)
+                if (dragging) host.dragEnded()
+                dragging = false
+            }
+        }
+        return true
+    }
+
+    override fun performClick(): Boolean {
+        super.performClick()
+        return true
+    }
+
+    /** アプリを2つ目に開いたときなど、「ここにいるよ」と知らせる */
+    fun surprise() {
+        hop()
+        startExpr(ExprType.SURPRISE, 1300)
+    }
+
+    companion object {
+        private const val STEP = 1f / 60f
+        /** キャラの上に空ける高さ（音符・曲名の分。キャラの背の高さに対する割合） */
+        const val TOP_ROOM = 0.38f
+        const val FOOT_ROOM = 0.05f
+    }
+}
