@@ -1598,5 +1598,751 @@
   ],
   "lash": "#100621",
   "skin": "#fbf6f6"
+ },
+ "music_01": {
+  "label": "音楽好きな女の子1",
+  "group": "女の子",
+  "file": "music/music_01.png",
+  "eyes": [
+   [
+    80,
+    112
+   ],
+   [
+    117,
+    100
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   100,
+   120
+  ],
+  "lash": "#2b2138",
+  "skin": "#fef6f4",
+  "blink": false
+ },
+ "music_02": {
+  "label": "音楽好きな女の子2",
+  "group": "女の子",
+  "file": "music/music_02.png",
+  "eyes": [
+   [
+    70,
+    113
+   ],
+   [
+    103,
+    103
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   90,
+   123
+  ],
+  "lash": "#2b2138",
+  "skin": "#fdfcfa",
+  "blink": false
+ },
+ "music_03": {
+  "label": "音楽好きな男の子1",
+  "group": "男の子",
+  "file": "music/music_03.png",
+  "eyes": [
+   [
+    68,
+    117
+   ],
+   [
+    104,
+    108
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   88,
+   128
+  ],
+  "lash": "#0d082e",
+  "skin": "#fdf3f3"
+ },
+ "music_04": {
+  "label": "音楽好きな男の子2",
+  "group": "男の子",
+  "file": "music/music_04.png",
+  "eyes": [
+   [
+    78,
+    118
+   ],
+   [
+    118,
+    103
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   100,
+   128
+  ],
+  "lash": "#2b2138",
+  "skin": "#fefcfb",
+  "blink": false
+ },
+ "music_05": {
+  "label": "音楽好きな女の子3",
+  "group": "女の子",
+  "file": "music/music_05.png",
+  "eyes": [
+   [
+    71,
+    101
+   ],
+   [
+    105,
+    96
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   88,
+   117
+  ],
+  "lash": "#1d153b",
+  "skin": "#fdfbfb"
+ },
+ "music_06": {
+  "label": "音楽好きな女の子4",
+  "group": "女の子",
+  "file": "music/music_06.png",
+  "eyes": [
+   [
+    80,
+    113
+   ],
+   [
+    115,
+    101
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   108,
+   123
+  ],
+  "lash": "#100c40",
+  "skin": "#faf2f2",
+  "blink": false
+ },
+ "music_07": {
+  "label": "音楽好きな女の子5",
+  "group": "女の子",
+  "file": "music/music_07.png",
+  "eyes": [
+   [
+    57,
+    120
+   ],
+   [
+    102,
+    107
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   80,
+   130
+  ],
+  "lash": "#282f70",
+  "skin": "#fdf5f4"
+ },
+ "music_08": {
+  "label": "音楽好きな女の子6",
+  "group": "女の子",
+  "file": "music/music_08.png",
+  "eyes": [
+   [
+    63,
+    124
+   ],
+   [
+    108,
+    121
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   90,
+   134
+  ],
+  "lash": "#07041e",
+  "skin": "#fdf3f2"
+ },
+ "music_09": {
+  "label": "音楽好きな男の子3",
+  "group": "男の子",
+  "file": "music/music_09.png",
+  "eyes": [
+   [
+    68,
+    92
+   ],
+   [
+    112,
+    92
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   90,
+   105
+  ],
+  "lash": "#090d46",
+  "skin": "#fdfbf9",
+  "blink": false
+ },
+ "music_10": {
+  "label": "音楽好きな女の子7",
+  "group": "女の子",
+  "file": "music/music_10.png",
+  "eyes": [
+   [
+    60,
+    110
+   ],
+   [
+    105,
+    101
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   85,
+   120
+  ],
+  "lash": "#2b2138",
+  "skin": "#fcf5f4"
+ },
+ "music_11": {
+  "label": "音楽好きな男の子4",
+  "group": "男の子",
+  "file": "music/music_11.png",
+  "eyes": [
+   [
+    68,
+    113
+   ],
+   [
+    104,
+    103
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   86,
+   123
+  ],
+  "lash": "#120e3e",
+  "skin": "#fdfcfc",
+  "blink": false
+ },
+ "music_12": {
+  "label": "音楽好きな男の子5",
+  "group": "男の子",
+  "file": "music/music_12.png",
+  "eyes": [
+   [
+    73,
+    103
+   ],
+   [
+    115,
+    93
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   112,
+   110
+  ],
+  "lash": "#1b0829",
+  "skin": "#fcf9f7",
+  "blink": false
+ },
+ "music_13": {
+  "label": "音楽好きな男の子6",
+  "group": "男の子",
+  "file": "music/music_13.png",
+  "eyes": [
+   [
+    70,
+    108
+   ],
+   [
+    108,
+    100
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   90,
+   120
+  ],
+  "lash": "#2b2138",
+  "skin": "#fdf5f3",
+  "blink": false
+ },
+ "music_14": {
+  "label": "音楽好きな女の子8",
+  "group": "女の子",
+  "file": "music/music_14.png",
+  "eyes": [
+   [
+    73,
+    110
+   ],
+   [
+    105,
+    98
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   93,
+   118
+  ],
+  "lash": "#332c5d",
+  "skin": "#fefcfb",
+  "blink": false
+ },
+ "music_15": {
+  "label": "音楽好きな男の子7",
+  "group": "男の子",
+  "file": "music/music_15.png",
+  "eyes": [
+   [
+    73,
+    107
+   ],
+   [
+    110,
+    98
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   90,
+   118
+  ],
+  "lash": "#2b2138",
+  "skin": "#fdfbfa",
+  "blink": false
+ },
+ "music_16": {
+  "label": "音楽好きな女の子9",
+  "group": "女の子",
+  "file": "music/music_16.png",
+  "eyes": [
+   [
+    69,
+    106
+   ],
+   [
+    108,
+    95
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   90,
+   120
+  ],
+  "lash": "#151a60",
+  "skin": "#fdf8f7"
+ },
+ "music_17": {
+  "label": "音楽好きな男の子8",
+  "group": "男の子",
+  "file": "music/music_17.png",
+  "eyes": [
+   [
+    68,
+    110
+   ],
+   [
+    101,
+    103
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   88,
+   128
+  ],
+  "lash": "#2b2138",
+  "skin": "#fdf5f4"
+ },
+ "music_18": {
+  "label": "音楽好きな女の子10",
+  "group": "女の子",
+  "file": "music/music_18.png",
+  "eyes": [
+   [
+    80,
+    108
+   ],
+   [
+    118,
+    100
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   100,
+   118
+  ],
+  "lash": "#070536",
+  "skin": "#fdfbf9",
+  "blink": false
+ },
+ "music_19": {
+  "label": "音楽好きな男の子9",
+  "group": "男の子",
+  "file": "music/music_19.png",
+  "eyes": [
+   [
+    58,
+    104
+   ],
+   [
+    98,
+    97
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   85,
+   112
+  ],
+  "lash": "#171134",
+  "skin": "#fdfbfa"
+ },
+ "music_20": {
+  "label": "音楽好きな男の子10",
+  "group": "男の子",
+  "file": "music/music_20.png",
+  "eyes": [
+   [
+    73,
+    101
+   ],
+   [
+    102,
+    88
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   93,
+   110
+  ],
+  "lash": "#212350",
+  "skin": "#fefcfa",
+  "blink": false
+ },
+ "music_21": {
+  "label": "音楽好きな男の子11",
+  "group": "男の子",
+  "file": "music/music_21.png",
+  "eyes": [
+   [
+    70,
+    109
+   ],
+   [
+    108,
+    104
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   90,
+   123
+  ],
+  "lash": "#110828",
+  "skin": "#fcf8f6"
+ },
+ "music_22": {
+  "label": "音楽好きな女の子11",
+  "group": "女の子",
+  "file": "music/music_22.png",
+  "eyes": [
+   [
+    71,
+    101
+   ],
+   [
+    111,
+    101
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   88,
+   112
+  ],
+  "lash": "#090a3e",
+  "skin": "#fdfbfa"
+ },
+ "music_23": {
+  "label": "音楽好きな男の子12",
+  "group": "男の子",
+  "file": "music/music_23.png",
+  "eyes": [
+   [
+    68,
+    107
+   ],
+   [
+    108,
+    97
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   88,
+   120
+  ],
+  "lash": "#3d254e",
+  "skin": "#fdf8f6"
+ },
+ "music_24": {
+  "label": "音楽好きな女の子12",
+  "group": "女の子",
+  "file": "music/music_24.png",
+  "eyes": [
+   [
+    78,
+    105
+   ],
+   [
+    112,
+    95
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   100,
+   113
+  ],
+  "lash": "#140737",
+  "skin": "#fcf6f4"
+ },
+ "music_25": {
+  "label": "音楽好きな男の子13",
+  "group": "男の子",
+  "file": "music/music_25.png",
+  "eyes": [
+   [
+    67,
+    107
+   ],
+   [
+    107,
+    100
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   88,
+   118
+  ],
+  "lash": "#0c082f",
+  "skin": "#fef7f6"
+ },
+ "music_26": {
+  "label": "音楽好きな女の子13",
+  "group": "女の子",
+  "file": "music/music_26.png",
+  "eyes": [
+   [
+    73,
+    103
+   ],
+   [
+    108,
+    94
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   92,
+   112
+  ],
+  "lash": "#161645",
+  "skin": "#fcf8f7"
+ },
+ "music_27": {
+  "label": "音楽好きな女の子14",
+  "group": "女の子",
+  "file": "music/music_27.png",
+  "eyes": [
+   [
+    66,
+    104
+   ],
+   [
+    105,
+    99
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   88,
+   115
+  ],
+  "lash": "#0a041c",
+  "skin": "#fcfaf8"
+ },
+ "music_28": {
+  "label": "音楽好きな男の子14",
+  "group": "男の子",
+  "file": "music/music_28.png",
+  "eyes": [
+   [
+    70,
+    112
+   ],
+   [
+    108,
+    100
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   90,
+   122
+  ],
+  "lash": "#07043a",
+  "skin": "#fefdfd",
+  "blink": false
+ },
+ "music_29": {
+  "label": "音楽好きな男の子15",
+  "group": "男の子",
+  "file": "music/music_29.png",
+  "eyes": [
+   [
+    85,
+    113
+   ],
+   [
+    123,
+    106
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   100,
+   125
+  ],
+  "lash": "#140c2d",
+  "skin": "#fdfaf8"
+ },
+ "music_30": {
+  "label": "音楽好きな女の子15",
+  "group": "女の子",
+  "file": "music/music_30.png",
+  "eyes": [
+   [
+    71,
+    100
+   ],
+   [
+    108,
+    98
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   92,
+   112
+  ],
+  "lash": "#221b4c",
+  "skin": "#fcfaf7"
+ },
+ "music_31": {
+  "label": "音楽好きな男の子16",
+  "group": "男の子",
+  "file": "music/music_31.png",
+  "eyes": [
+   [
+    72,
+    102
+   ],
+   [
+    110,
+    100
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "lash": "#0b0c3b",
+  "skin": "#fdf9f8"
+ },
+ "music_32": {
+  "label": "音楽好きな男の子17",
+  "group": "男の子",
+  "file": "music/music_32.png",
+  "eyes": [
+   [
+    73,
+    110
+   ],
+   [
+    110,
+    100
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   95,
+   120
+  ],
+  "lash": "#2b2138",
+  "skin": "#fdfaf9",
+  "blink": false
  }
 }
