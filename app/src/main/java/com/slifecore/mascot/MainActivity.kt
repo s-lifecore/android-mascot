@@ -1,6 +1,7 @@
 package com.slifecore.mascot
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Typeface
@@ -10,6 +11,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.view.Gravity
@@ -63,6 +65,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var notifyAccessRow: PermRow
     private lateinit var micRow: PermRow
     private var postRow: PermRow? = null
+    private lateinit var batteryRow: PermRow
     private lateinit var listenSwitch: SwitchCompat
     private lateinit var doubleTapValue: TextView
     private lateinit var longPressValue: TextView
@@ -224,6 +227,12 @@ class MainActivity : AppCompatActivity() {
             ui.button("アプリ情報", Ui.Style.OUTLINE) { openAppInfo() },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = px(8) },
         )
+        batteryRow = permRow(
+            perms, "消えにくくする（電池の最適化をオフ）",
+            "「最近使ったアプリ」の「すべて消去」などで、キャラが止められにくくなります。止められても、少しすると自動で戻ってきます。\n" +
+                "機種によっては、「最近使ったアプリ」でこのアプリにカギをかける（ロックする）と、さらに消えにくくなります。",
+            "オフにする",
+        ) { openBatterySettings() }
         if (Build.VERSION.SDK_INT >= 33) {
             postRow = permRow(
                 perms, "通知",
@@ -446,6 +455,7 @@ class MainActivity : AppCompatActivity() {
         overlayRow.set(Settings.canDrawOverlays(this))
         micRow.set(MascotService.hasRecordPermission(this))
         notifyAccessRow.set(MascotService.hasNotificationAccess(this))
+        batteryRow.set((getSystemService(POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(packageName))
         postRow?.set(
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED,
         )
@@ -627,6 +637,16 @@ class MainActivity : AppCompatActivity() {
 
     private fun openNotificationAccess() {
         startSafely(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+    }
+
+    /** 「電池の最適化」からこのアプリを外す画面を開く（開けない機種では、一覧の画面） */
+    @SuppressLint("BatteryLife")
+    private fun openBatterySettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+        } catch (e: Exception) {
+            startSafely(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        }
     }
 
     private fun openAppInfo() {

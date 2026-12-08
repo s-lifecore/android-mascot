@@ -17,6 +17,8 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- アプリの中でダウンロードした新しい版を、インストールの画面に渡す -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- 「電池の最適化」から外してもらい、「すべて消去」などで止められにくくする -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <application
         android:allowBackup="true"
@@ -74,6 +76,12 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <!-- 最近使ったアプリの一覧から消されたあと、キャラを出しなおす -->
+        <service
+            android:name=".RestoreJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <!-- アプリを閉じていても、ときどき新しい版を確かめて通知する -->
         <service

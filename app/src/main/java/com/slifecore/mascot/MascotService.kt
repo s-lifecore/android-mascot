@@ -150,26 +150,40 @@ class MascotService : Service(), MascotView.Host {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // 先に常駐を始める（startForegroundService から 5 秒以内に必要）
-        promote()
-        if (!Settings.canDrawOverlays(this)) {
-            Toast.makeText(this, "「ほかのアプリの上に表示」を許可してください", Toast.LENGTH_LONG).show()
+        // intent が null：Android に止められたあと、自動で再開したとき（START_STICKY）
+        val restarted = intent == null
+        val action = intent?.action ?: ACTION_RESTORE
+        if (restarted && !prefs.wantShown) {
             stopSelf()
+            return START_NOT_STICKY
+        }
+        if (!Settings.canDrawOverlays(this)) {
+            if (!restarted) promote() // startForegroundService から呼ばれたときは、常駐を始めてから止める
+            Toast.makeText(this, "「ほかのアプリの上に表示」を許可してください", Toast.LENGTH_LONG).show()
+            quit()
+            return START_NOT_STICKY
+        }
+        if (action == ACTION_QUIT) {
+            prefs.wantShown = false
+            quit()
             return START_NOT_STICKY
         }
         val wasRunning = running
         running = true
-        when (intent?.action) {
-            ACTION_QUIT -> {
-                prefs.wantShown = false
-                quit()
-                return START_NOT_STICKY
-            }
+        if (action == ACTION_RESTORE && !wasRunning) {
+            // 前に隠していたなら、隠したまま始める
+            hidden = prefs.hiddenSaved
+        }
+        // 先にキャラのウィンドウを出してから常駐を始める
+        // （Android 15 以降は、見えているウィンドウがあるときだけ、裏から常駐を始められるため）
+        ensureView()
+        promote()
+        when (action) {
             ACTION_TOGGLE_HIDE -> setHidden(!hidden)
             ACTION_PLAY -> {
                 setHidden(false)
-                val uri = intent.getStringExtra(EXTRA_URI)
-                playSong(uri?.let { Uri.parse(it) }, intent.getStringExtra(EXTRA_NAME) ?: "曲")
+                val uri = intent?.getStringExtra(EXTRA_URI)
+                playSong(uri?.let { Uri.parse(it) }, intent?.getStringExtra(EXTRA_NAME) ?: "曲")
             }
             ACTION_STOP_SONG -> stopSong()
             ACTION_RESET_POSITION -> {
@@ -183,16 +197,19 @@ class MascotService : Service(), MascotView.Host {
                 if (wasRunning && attached) view?.surprise()
                 setHidden(false)
             }
-            ACTION_RESTORE -> {
-                // 前に隠していたなら、隠したまま始める
-                if (!wasRunning) hidden = prefs.hiddenSaved
-            }
         }
-        ensureView()
         refresh()
         startPolling()
         updateNotification()
-        return START_NOT_STICKY
+        // Android に止められても、自動で再開する
+        return START_STICKY
+    }
+
+    /** 最近使ったアプリの一覧から消されたとき（「すべて消去」など） */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        // 機種によっては、このあとアプリごと止められるので、少しあとに出しなおす予約を入れておく
+        if (prefs.wantShown) RestoreJobService.schedule(this)
     }
 
     override fun onDestroy() {
@@ -214,7 +231,11 @@ class MascotService : Service(), MascotView.Host {
 
     private fun quit() {
         running = false
-        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        try {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        } catch (e: Exception) {
+            Log.w(TAG, "stopForeground", e)
+        }
         stopSelf()
     }
 
@@ -261,6 +282,15 @@ class MascotService : Service(), MascotView.Host {
 
     /** 常駐を始める。マイクの権限があれば、音を調べるための種類も付ける（Android 14 以降で必要） */
     private fun promote() {
+        try {
+            promoteInner()
+        } catch (e: Exception) {
+            // 裏から常駐を始められなかった（Android の制限）。キャラは出たまま、次にアプリを開いたときに常駐しなおす
+            Log.w(TAG, "promote", e)
+        }
+    }
+
+    private fun promoteInner() {
         val n = buildNotification()
         if (Build.VERSION.SDK_INT >= 34) {
             val base = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE

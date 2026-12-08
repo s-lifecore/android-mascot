@@ -26,6 +26,7 @@ Android 向けのマスコットアプリです。ほかのアプリの上（`TY
 | `MediaListener.kt` | 通知へのアクセスを許可してもらうためだけの空のサービス（MediaSessionManager に必要） |
 | `ApkUpdater.kt` | アプリの中で新しい版をダウンロードして、インストールの画面を出す。APK は `filesDir/updates` に 1 つだけ置き、新しい版で開いたら消す（消したことは画面で知らせる） |
 | `UpdatedReceiver.kt` | アップデートのあと、前にキャラを出していたら同じ様子で出しなおす（`MY_PACKAGE_REPLACED`） |
+| `RestoreJobService.kt` | 「最近使ったアプリ」から消されたあと、キャラを出しなおす（`MascotService.onTaskRemoved` から予約） |
 | `UpdateJobService.kt` | アプリを閉じていても、4 時間に 1 回ほど新しい版を確かめて通知する（JobScheduler） |
 | `MascotTileService.kt` | クイック設定のタイル |
 | `UpdateChecker.kt` | GitHub Releases の新しい版の確認と、更新をすすめる通知・モーダル（キャラの右上の「！」は `MascotView.drawBadge`） |
@@ -44,6 +45,7 @@ Android 向けのマスコットアプリです。ほかのアプリの上（`TY
 - 常駐（フォアグラウンドサービス）は、設定画面など**アプリが前にいるとき**に始めます。Android 14 以降はマイクの種類を付けるのに必要で、Android 15 以降は裏から始められないためです。タイルからは設定画面を一瞬開いて始めています
 - ダブルタップ・長押しの動きは `GestureAction` に足していく。`key` は設定の保存に使うので変えない。音楽の操作は、通知へのアクセスがあれば `MediaController`、なければメディアキー（`AudioManager.dispatchMediaKeyEvent`）で送る
 - 「出しておきたいか」（`Prefs.wantShown`）は「キャラを出す」で true、「しまう」で false にする。アプリが入れ替わった・止められたときは変えない（あとで出しなおすため）
+- 常駐は `START_STICKY`（止められても Android が再開する）。再開したとき（intent が null）は、`wantShown` なら前と同じ様子で出し、そうでなければすぐ止める。常駐を始める前にキャラのウィンドウを出す（Android 15 以降は、見えているウィンドウがないと裏から常駐を始められないため）
 - 隠すときはウィンドウを外します（見えないウィンドウが残ると、下のアプリをタップできなくなる）
 
 ## 見た目
