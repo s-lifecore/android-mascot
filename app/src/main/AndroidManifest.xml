@@ -13,6 +13,8 @@
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- 新しい版があるか GitHub に確認する -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- スマホを再起動しても、新しい版の確認の予約を続ける -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:allowBackup="true"
@@ -51,6 +53,12 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+
+        <!-- アプリを閉じていても、ときどき新しい版を確かめて通知する -->
+        <service
+            android:name=".UpdateJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <service
             android:name=".MascotTileService"

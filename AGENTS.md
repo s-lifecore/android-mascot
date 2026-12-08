@@ -24,6 +24,7 @@ Android 向けのマスコットアプリです。ほかのアプリの上（`TY
 | `Prefs.kt` | 設定の保存 |
 | `Gestures.kt` | ダブルタップ・長押しの種類と、割り当てられる動きの一覧（`GestureAction`） |
 | `MediaListener.kt` | 通知へのアクセスを許可してもらうためだけの空のサービス（MediaSessionManager に必要） |
+| `UpdateJobService.kt` | アプリを閉じていても、4 時間に 1 回ほど新しい版を確かめて通知する（JobScheduler） |
 | `MascotTileService.kt` | クイック設定のタイル |
 | `UpdateChecker.kt` | GitHub Releases の新しい版の確認と、更新をすすめる通知・モーダル（キャラの右上の「！」は `MascotView.drawBadge`） |
 | `assets/characters/` | キャラ画像と `characters.json`（デスクトップ版からコピー） |

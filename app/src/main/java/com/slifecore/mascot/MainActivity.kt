@@ -92,6 +92,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
         ui = Ui(this)
+        UpdateJobService.schedule(this)
         setContentView(buildUi())
         // ステータスバー・ナビゲーションバーのアイコンを、明るい画面では濃い色に
         WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -204,7 +205,7 @@ class MainActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= 33) {
             postRow = permRow(
                 perms, "通知",
-                "新しい版が出たときに、アップデートのお知らせが届きます。キャラが出ているあいだは、通知から「隠す」「しまう」も操作できます。",
+                "新しい版が出たときに、アップデートのお知らせが届きます（アプリを閉じていても届きます）。キャラが出ているあいだは、通知から「隠す」「しまう」も操作できます。",
                 "許可する",
                 last = true,
             ) {
