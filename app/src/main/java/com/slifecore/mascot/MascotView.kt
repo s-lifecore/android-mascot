@@ -38,7 +38,9 @@ class MascotView(context: Context, private val host: Host) : View(context) {
         fun windowY(): Int
         fun moveWindow(x: Int, y: Int)
         fun dragEnded()
-        fun openSettings()
+        /** ダブルタップ・長押しに動きが割り当てられているか */
+        fun hasAction(g: Gesture): Boolean
+        fun onGesture(g: Gesture)
     }
 
     private class Loaded(val info: CharacterInfo, val bmp: Bitmap, val skin: Int?)
@@ -697,12 +699,17 @@ class MascotView(context: Context, private val host: Host) : View(context) {
     private var dragging = false
     private var longPressed = false
     private val longPress = Runnable {
-        if (!dragging) {
+        if (!dragging && host.hasAction(Gesture.LONG_PRESS)) {
             longPressed = true
             performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-            host.openSettings()
+            host.onGesture(Gesture.LONG_PRESS)
         }
     }
+
+    // ダブルタップ：1回目のタップから少しのあいだに、近くをもう一度タップしたとき
+    private var lastTapAt = 0L
+    private var lastTapX = 0f
+    private var lastTapY = 0f
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
@@ -730,9 +737,22 @@ class MascotView(context: Context, private val host: Host) : View(context) {
                 if (dragging) {
                     host.dragEnded()
                 } else if (!longPressed) {
-                    hop()
-                    lastActive = now()
-                    if (!MusicState.singing && !MusicState.grooving) startExpr(ExprType.SMILE, 1500)
+                    val t = now()
+                    val isDouble = t - lastTapAt < ViewConfiguration.getDoubleTapTimeout() &&
+                        hypot(e.rawX - lastTapX, e.rawY - lastTapY) < slop * 4
+                    lastActive = t
+                    if (isDouble && host.hasAction(Gesture.DOUBLE_TAP)) {
+                        // 2回目：ウインクして、割り当てた動きをする
+                        lastTapAt = 0
+                        startExpr(ExprType.WINK, 650)
+                        host.onGesture(Gesture.DOUBLE_TAP)
+                    } else {
+                        lastTapAt = t
+                        lastTapX = e.rawX
+                        lastTapY = e.rawY
+                        hop()
+                        if (!MusicState.singing && !MusicState.grooving) startExpr(ExprType.SMILE, 1500)
+                    }
                     performClick()
                 }
                 dragging = false

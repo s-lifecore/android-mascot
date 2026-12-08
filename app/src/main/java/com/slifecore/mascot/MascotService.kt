@@ -19,6 +19,8 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.MediaPlayer
+import android.app.ActivityOptions
+import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.net.Uri
@@ -30,6 +32,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
@@ -110,6 +113,8 @@ class MascotService : Service(), MascotView.Host {
     private var nowTitle: String? = null
     private var nowArtist: String? = null
     private var groovingUntil = 0L
+    /** 最後に音楽が流れていたアプリ（「音楽のアプリを開く」で使う） */
+    private var lastMediaPackage: String? = null
     private var screenOn = true
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -376,7 +381,135 @@ class MascotService : Service(), MascotView.Host {
         prefs.posY = p.y
     }
 
-    override fun openSettings() {
+    // ---------- ダブルタップ・長押し ----------
+
+    private fun actionFor(g: Gesture) = when (g) {
+        Gesture.DOUBLE_TAP -> prefs.doubleTapAction
+        Gesture.LONG_PRESS -> prefs.longPressAction
+    }
+
+    override fun hasAction(g: Gesture) = actionFor(g) != GestureAction.NONE
+
+    override fun onGesture(g: Gesture) {
+        when (actionFor(g)) {
+            GestureAction.NONE -> {}
+            GestureAction.SETTINGS -> openSettings()
+            GestureAction.PLAY_PAUSE -> playPause()
+            GestureAction.NEXT -> skip(next = true)
+            GestureAction.PREV -> skip(next = false)
+            GestureAction.OPEN_PLAYER -> openPlayer()
+            GestureAction.RANDOM -> {
+                Characters.random(this)
+                refresh()
+            }
+            GestureAction.HIDE -> {
+                setHidden(true)
+                Toast.makeText(this, "通知の「出す」で、また出てきます", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    /** いま操作する相手の音楽アプリ（通知へのアクセスがあるときだけ分かる） */
+    private fun mediaController(): MediaController? {
+        if (!hasNotificationAccess(this)) return null
+        return try {
+            val msm = getSystemService(MEDIA_SESSION_SERVICE) as MediaSessionManager
+            val list = msm.getActiveSessions(ComponentName(this, MediaListener::class.java)).filter { it.packageName != packageName }
+            list.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
+                ?: list.firstOrNull { it.packageName == lastMediaPackage }
+                ?: list.firstOrNull()
+        } catch (e: SecurityException) {
+            null
+        }
+    }
+
+    /** 再生ボタン・次へボタンを押したことにする（通知へのアクセスがなくても、最後に使った音楽アプリに届く） */
+    private fun mediaKey(code: Int) {
+        audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+        audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+    }
+
+    private fun playPause() {
+        // 自分の曲を歌っているときは、その曲を止めたり続けたりする
+        val mp = player
+        if (mp != null) {
+            try {
+                if (mp.isPlaying) {
+                    mp.pause()
+                    MusicState.singing = false
+                    MusicState.clearAudio()
+                } else {
+                    mp.start()
+                    MusicState.singing = true
+                    MusicState.live = songAnalyzer != null
+                    MusicState.label = playingName?.let { "♪ $it" }
+                }
+                updateNotification()
+            } catch (e: IllegalStateException) {
+                Log.w(TAG, "playPause", e)
+            }
+            return
+        }
+        val c = mediaController()
+        if (c != null) {
+            if (c.playbackState?.state == PlaybackState.STATE_PLAYING) c.transportControls.pause() else c.transportControls.play()
+        } else {
+            mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+        }
+    }
+
+    private fun skip(next: Boolean) {
+        if (player != null) {
+            // 自分の曲は1曲ずつなので、「次へ」「前へ」は歌うのをやめる
+            stopSong()
+            return
+        }
+        val c = mediaController()
+        when {
+            c != null && next -> c.transportControls.skipToNext()
+            c != null -> c.transportControls.skipToPrevious()
+            else -> mediaKey(if (next) KeyEvent.KEYCODE_MEDIA_NEXT else KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+        }
+    }
+
+    /** 流れている（さっきまで流れていた）音楽のアプリを開く */
+    private fun openPlayer() {
+        if (!hasNotificationAccess(this)) {
+            Toast.makeText(this, "設定画面の「曲名を表示する（通知へのアクセス）」を許可すると使えます", Toast.LENGTH_LONG).show()
+            return
+        }
+        val c = mediaController()
+        val pi = c?.sessionActivity
+        if (pi != null) {
+            try {
+                val opts = if (Build.VERSION.SDK_INT >= 34) {
+                    @Suppress("DEPRECATION")
+                    ActivityOptions.makeBasic()
+                        .setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+                        .toBundle()
+                } else {
+                    null
+                }
+                pi.send(this, 0, null, null, null, null, opts)
+                return
+            } catch (e: Exception) {
+                Log.w(TAG, "sessionActivity", e)
+            }
+        }
+        val pkg = c?.packageName ?: lastMediaPackage
+        val launch = pkg?.let { packageManager.getLaunchIntentForPackage(it) }
+        if (launch == null) {
+            Toast.makeText(this, "いま流れている音楽が見つかりませんでした", Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: Exception) {
+            Log.w(TAG, "openPlayer", e)
+        }
+    }
+
+    private fun openSettings() {
         val i = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         try {
             startActivity(i)
@@ -474,6 +607,7 @@ class MascotService : Service(), MascotView.Host {
                 val c = list.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING && it.packageName != packageName }
                 if (c != null) {
                     sessionPlaying = true
+                    lastMediaPackage = c.packageName
                     val md = c.metadata
                     nowTitle = md?.getString(MediaMetadata.METADATA_KEY_TITLE)
                     nowArtist = md?.getString(MediaMetadata.METADATA_KEY_ARTIST)

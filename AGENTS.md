@@ -22,6 +22,7 @@ Android 向けのマスコットアプリです。ほかのアプリの上（`TY
 | `Characters.kt` | キャラ一覧の読み込み・並び順・小さな画像と「今日の子」の選び方 |
 | `CharacterImagePicker.kt` | キャラを画像の一覧から選ぶダイアログ |
 | `Prefs.kt` | 設定の保存 |
+| `Gestures.kt` | ダブルタップ・長押しの種類と、割り当てられる動きの一覧（`GestureAction`） |
 | `MediaListener.kt` | 通知へのアクセスを許可してもらうためだけの空のサービス（MediaSessionManager に必要） |
 | `MascotTileService.kt` | クイック設定のタイル |
 | `UpdateChecker.kt` | GitHub Releases の新しい版の確認と、更新をすすめる通知・モーダル |
@@ -37,6 +38,7 @@ Android 向けのマスコットアプリです。ほかのアプリの上（`TY
 - 動きの計算（バネ）は 1 秒 60 回の固定ステップです（`MascotView.physics`）。画面のリフレッシュレートで動きの速さが変わらないようにしています
 - Visualizer が使えない端末・権限がないときも、「それらしいリズム」で動くようにしておく（`MusicState.live == false` のとき）
 - 常駐（フォアグラウンドサービス）は、設定画面など**アプリが前にいるとき**に始めます。Android 14 以降はマイクの種類を付けるのに必要で、Android 15 以降は裏から始められないためです。タイルからは設定画面を一瞬開いて始めています
+- ダブルタップ・長押しの動きは `GestureAction` に足していく。`key` は設定の保存に使うので変えない。音楽の操作は、通知へのアクセスがあれば `MediaController`、なければメディアキー（`AudioManager.dispatchMediaKeyEvent`）で送る
 - 隠すときはウィンドウを外します（見えないウィンドウが残ると、下のアプリをタップできなくなる）
 
 ## 見た目

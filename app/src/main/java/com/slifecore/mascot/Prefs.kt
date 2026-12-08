@@ -61,6 +61,16 @@ class Prefs(context: Context) {
             sp.edit().putString("songs", arr.toString()).apply()
         }
 
+    /** ダブルタップしたときの動き（はじめは音楽の再生／一時停止） */
+    var doubleTapAction: GestureAction
+        get() = GestureAction.of(sp.getString("doubleTap", null), GestureAction.PLAY_PAUSE)
+        set(v) = sp.edit().putString("doubleTap", v.key).apply()
+
+    /** 長押ししたときの動き（はじめは設定画面を開く） */
+    var longPressAction: GestureAction
+        get() = GestureAction.of(sp.getString("longPress", null), GestureAction.SETTINGS)
+        set(v) = sp.edit().putString("longPress", v.key).apply()
+
     /** 新しい版を最後に確かめた時刻 */
     var lastUpdateCheck: Long
         get() = sp.getLong("lastUpdateCheck", 0L)

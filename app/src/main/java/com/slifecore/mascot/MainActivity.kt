@@ -62,6 +62,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var micRow: PermRow
     private var postRow: PermRow? = null
     private lateinit var listenSwitch: SwitchCompat
+    private lateinit var doubleTapValue: TextView
+    private lateinit var longPressValue: TextView
     private lateinit var charText: TextView
     private lateinit var fixedCheck: CheckBox
     private lateinit var dailyButton: Button
@@ -227,6 +229,14 @@ class MainActivity : AppCompatActivity() {
         listen.addView(listenSwitch)
         listen.addView(ui.note("Spotify・YouTube・Apple Music など、どのアプリで流した曲でも反応します。拍に合わせて左右に揺れて、曲に合わせて口ずさみます。"))
 
+        // さわったときの動き
+        ui.header(root, "👆", "さわったときの動き")
+        val touch = ui.card(root)
+        touch.addView(ui.note("タップすると、ぴょんと跳ねます。ドラッグすると、好きな場所に動かせます。"))
+        doubleTapValue = gestureRow(touch, "ダブルタップ") { prefs.doubleTapAction = it }
+        longPressValue = gestureRow(touch, "長押し") { prefs.longPressAction = it }
+        touch.addView(ui.note("「流れている音楽のアプリを開く」は、上の「曲名を表示する（通知へのアクセス）」を許可すると使えます。"))
+
         // キャラ
         ui.header(root, "🎀", "キャラ")
         val chars = ui.card(root)
@@ -375,7 +385,7 @@ class MainActivity : AppCompatActivity() {
             ui.button("隠す／表示する") { MascotService.send(this, MascotService.ACTION_TOGGLE_HIDE); refreshLater() },
             ui.button("右下に戻す") { MascotService.send(this, MascotService.ACTION_RESET_POSITION) },
         ))
-        hero.addView(ui.note("タップでぴょんと跳ねて、ドラッグで好きな場所へ。長押しするとこの画面が開きます。"))
+        hero.addView(ui.note("タップでぴょんと跳ねて、ドラッグで好きな場所へ。ダブルタップと長押しの動きは、下の「さわったときの動き」で変えられます。"))
     }
 
     /** 時間に合わせたあいさつ */
@@ -419,6 +429,8 @@ class MainActivity : AppCompatActivity() {
             heroImage.setImageBitmap(Characters.loadThumbnail(this, cur, px(132)))
         }
         fixedCheck.isChecked = fixed
+        doubleTapValue.text = prefs.doubleTapAction.label
+        longPressValue.text = prefs.longPressAction.label
         ui.setEnabled(dailyButton, Characters.canGoBackToDaily(this))
         ui.setEnabled(stopSongButton, MascotService.playingName != null)
     }
@@ -612,6 +624,41 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ---------- 部品 ----------
+
+    /** 「ダブルタップ：〇〇　［変える］」の1行。押すと動きを選ぶダイアログが出る */
+    private fun gestureRow(parent: LinearLayout, title: String, save: (GestureAction) -> Unit): TextView {
+        val line = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(px(14), px(8), px(8), px(8))
+            background = ui.rounded(ui.surfaceTint, 16f)
+        }
+        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        texts.addView(ui.note(title).apply { setPadding(0, 0, 0, 0) })
+        val value = ui.title("", 15f)
+        texts.addView(value)
+        line.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val change = ui.button("変える") {
+            val all = GestureAction.entries
+            val now = all.indexOfFirst { it.label == value.text.toString() }
+            AlertDialog.Builder(this)
+                .setTitle("${title}したときの動き")
+                .setSingleChoiceItems(all.map { it.label }.toTypedArray(), now) { d, which ->
+                    save(all[which])
+                    value.text = all[which].label
+                    d.dismiss()
+                }
+                .setNegativeButton("閉じる", null)
+                .show()
+        }.apply {
+            textSize = 13f
+            minHeight = px(38)
+            minimumHeight = px(38)
+        }
+        line.addView(change)
+        parent.addView(ui.full(line, 8))
+        return value
+    }
 
     private fun px(v: Int) = ui.px(v)
 
