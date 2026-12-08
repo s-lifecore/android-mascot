@@ -13,6 +13,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
@@ -145,7 +146,12 @@ class MascotService : Service(), MascotView.Host {
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+            // ホームボタン・アプリ切り替えボタンを押したとき（動画アプリから抜けた合図に使う）
+            @Suppress("DEPRECATION")
+            addAction(Intent.ACTION_CLOSE_SYSTEM_DIALOGS)
         }
+        lastOrientation = resources.configuration.orientation
         ContextCompat.registerReceiver(this, screenReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
@@ -596,13 +602,63 @@ class MascotService : Service(), MascotView.Host {
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            screenOn = intent.action != Intent.ACTION_SCREEN_OFF
-            if (screenOn && SystemClock.uptimeMillis() - lastUpdateCheck > 15 * 60 * 1000L) {
-                nextUpdateCheck = SystemClock.uptimeMillis() + 5_000
+            @Suppress("DEPRECATION")
+            when (intent.action) {
+                Intent.ACTION_SCREEN_OFF, Intent.ACTION_SCREEN_ON -> {
+                    screenOn = intent.action == Intent.ACTION_SCREEN_ON
+                    if (screenOn && SystemClock.uptimeMillis() - lastUpdateCheck > 15 * 60 * 1000L) {
+                        nextUpdateCheck = SystemClock.uptimeMillis() + 5_000
+                    }
+                    val v = view ?: return
+                    if (screenOn && attached) v.start() else v.stop()
+                    if (screenOn) scheduleReattach()
+                }
+                Intent.ACTION_USER_PRESENT -> scheduleReattach()
+                Intent.ACTION_CLOSE_SYSTEM_DIALOGS -> {
+                    val reason = intent.getStringExtra("reason")
+                    if (reason == "homekey" || reason == "recentapps" || reason == null) scheduleReattach()
+                }
             }
-            val v = view ?: return
-            if (screenOn && attached) v.start() else v.stop()
         }
+    }
+
+    // ---------- 動画アプリなどから戻ったときの「置きなおし」 ----------
+    // U-NEXT などの動画アプリは、再生中にほかのアプリの重ね表示（このキャラ）を隠すことがある。
+    // ホームボタンで抜けたときに、Android がキャラを隠したまま戻さない端末があるため、
+    // 「ホームボタン」「画面の向きが変わった」「画面がついた・ロックを外した」を合図に、
+    // キャラのウィンドウを置きなおして、ふたたび表示させる。
+
+    private var lastOrientation = 0
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (newConfig.orientation != lastOrientation) {
+            lastOrientation = newConfig.orientation
+            // 横向きの全画面動画から、縦向きのホーム画面に戻ったときなど
+            scheduleReattach()
+        }
+    }
+
+    private val reattachRunnable = Runnable { reattach() }
+
+    /** 少し待ってから置きなおす（画面の切り替えが終わるのを待つ。念のため 2 回） */
+    private fun scheduleReattach() {
+        if (!attached || hidden) return
+        handler.removeCallbacks(reattachRunnable)
+        handler.postDelayed(reattachRunnable, 400)
+        handler.postDelayed(reattachRunnable, 1500)
+    }
+
+    private fun reattach() {
+        val v = view ?: return
+        if (!attached || hidden || !running) return
+        try {
+            wm.removeViewImmediate(v)
+        } catch (e: Exception) {
+            Log.w(TAG, "reattach remove", e)
+        }
+        attached = false
+        attachView()
     }
 
     // ---------- 1 秒ごとの見回り（日付が変わったか・音楽が流れているか） ----------
