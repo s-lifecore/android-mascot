@@ -5,7 +5,6 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -112,9 +111,12 @@ object UpdateChecker {
                 .putExtra(MainActivity.EXTRA_SHOW_UPDATE, true),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+        // 「アップデート」：設定画面を開いて、すぐダウンロードを始める
         val download = PendingIntent.getActivity(
             context, 11,
-            Intent(Intent.ACTION_VIEW, Uri.parse(info.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(MainActivity.EXTRA_DOWNLOAD_NOW, true),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val n = NotificationCompat.Builder(context, CHANNEL)
@@ -123,7 +125,7 @@ object UpdateChecker {
             .setContentText("アップデートすると、新しい機能や直したところが使えます")
             .setStyle(NotificationCompat.BigTextStyle().bigText(notifyText(info)))
             .setContentIntent(open)
-            .addAction(0, "ダウンロード", download)
+            .addAction(0, "アップデート", download)
             .setAutoCancel(true)
             .build()
         try {

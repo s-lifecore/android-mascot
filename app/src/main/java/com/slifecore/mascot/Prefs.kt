@@ -71,6 +71,11 @@ class Prefs(context: Context) {
         get() = GestureAction.of(sp.getString("longPress", null), GestureAction.SETTINGS)
         set(v) = sp.edit().putString("longPress", v.key).apply()
 
+    /** アプリの中でダウンロードした新しい版（入れ終わったら消すため） */
+    var downloadedVersion: String?
+        get() = sp.getString("downloadedVersion", null)
+        set(v) = sp.edit().putString("downloadedVersion", v).apply()
+
     /** 新しい版を最後に確かめた時刻 */
     var lastUpdateCheck: Long
         get() = sp.getLong("lastUpdateCheck", 0L)

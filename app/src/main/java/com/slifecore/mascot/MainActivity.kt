@@ -41,6 +41,8 @@ class MainActivity : AppCompatActivity() {
         const val EXTRA_AUTO_SHOW = "autoShow"
         /** 更新の通知から開いたとき（「あとで」を押していても、モーダルを出す） */
         const val EXTRA_SHOW_UPDATE = "showUpdate"
+        /** 更新の通知の「アップデート」から開いたとき：すぐダウンロードを始める */
+        const val EXTRA_DOWNLOAD_NOW = "downloadNow"
         private const val REQ_MIC = 10
         private const val REQ_NOTIFY = 11
     }
@@ -70,8 +72,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var songList: LinearLayout
     private lateinit var stopSongButton: Button
     private lateinit var updateBox: LinearLayout
+    private lateinit var storageText: TextView
+    private lateinit var deleteFileButton: Button
     private var updateDialog: AlertDialog? = null
     private var forceUpdateDialog = false
+    private var downloadNow = false
 
     private val pickSongs = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNullOrEmpty()) return@registerForActivityResult
@@ -93,6 +98,11 @@ class MainActivity : AppCompatActivity() {
         prefs = Prefs(this)
         ui = Ui(this)
         UpdateJobService.schedule(this)
+        // 新しい版を入れたあとに開いたら、使い終わったアップデート用のファイルを消して、そう知らせる
+        val freed = ApkUpdater.cleanup(this)
+        if (freed > 0) {
+            Toast.makeText(this, "アップデートが終わったので、使い終わったファイル（${ApkUpdater.mb(freed)}）を消しました", Toast.LENGTH_LONG).show()
+        }
         setContentView(buildUi())
         // ステータスバー・ナビゲーションバーのアイコンを、明るい画面では濃い色に
         WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -100,6 +110,7 @@ class MainActivity : AppCompatActivity() {
             isAppearanceLightNavigationBars = !ui.isNight
         }
         forceUpdateDialog = intent?.getBooleanExtra(EXTRA_SHOW_UPDATE, false) == true
+        downloadNow = intent?.getBooleanExtra(EXTRA_DOWNLOAD_NOW, false) == true
 
         if (intent?.getBooleanExtra(EXTRA_AUTO_SHOW, false) == true) {
             // クイック設定のタイルから：出して、すぐ元の画面に戻る
@@ -111,6 +122,7 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(EXTRA_SHOW_UPDATE, false)) forceUpdateDialog = true
+        if (intent.getBooleanExtra(EXTRA_DOWNLOAD_NOW, false)) downloadNow = true
         if (intent.getBooleanExtra(EXTRA_AUTO_SHOW, false)) {
             MascotService.show(this)
             moveTaskToBack(true)
@@ -121,13 +133,20 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         // 権限の画面から戻ってきたときなどに、表示と常駐の設定を最新にする
         MascotService.send(this, MascotService.ACTION_REFRESH)
+        // 「このアプリからのインストール」を許可して戻ってきたら、インストールの続きを始める
+        ApkUpdater.onResume(this)
         handler.postDelayed({ refreshStatus() }, 150)
         refreshStatus()
         UpdateChecker.check(this) { info ->
             if (isFinishing || isDestroyed) return@check
             renderUpdate(info)
-            if (info != null && (forceUpdateDialog || UpdateChecker.shouldShowDialog(this, info))) showUpdateDialog(info)
+            if (info != null && info.isNewer && downloadNow) {
+                ApkUpdater.start(this, info)
+            } else if (info != null && (forceUpdateDialog || UpdateChecker.shouldShowDialog(this, info))) {
+                showUpdateDialog(info)
+            }
             forceUpdateDialog = false
+            downloadNow = false
         }
     }
 
@@ -310,10 +329,19 @@ class MainActivity : AppCompatActivity() {
         about.addView(ui.body("バージョン ${BuildConfig.VERSION_NAME}"))
         updateBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         about.addView(updateBox)
+        storageText = ui.note("")
+        about.addView(storageText)
+        deleteFileButton = ui.button("いま消す", Ui.Style.OUTLINE) {
+            val freed = ApkUpdater.deleteNow(this)
+            Toast.makeText(this, if (freed > 0) "アップデート用のファイル（${ApkUpdater.mb(freed)}）を消しました" else "消すファイルはありませんでした", Toast.LENGTH_SHORT).show()
+            refreshStatus()
+        }
+        about.addView(ui.full(deleteFileButton, 2))
         about.addView(ui.row(
             ui.button("新しい版を確かめる") { checkUpdateNow() },
             ui.button("GitHub を開く", Ui.Style.OUTLINE) { openUrl(UpdateChecker.REPO_URL) },
         ))
+        about.addView(ui.note("0.1.12 までにブラウザでダウンロードした APK（AndroidMascot-〇〇.apk）は、このアプリからは消せません。「Files」アプリの「ダウンロード」フォルダから消してください。"))
 
         renderSongs()
         return scroll
@@ -434,6 +462,8 @@ class MainActivity : AppCompatActivity() {
         longPressValue.text = prefs.longPressAction.label
         ui.setEnabled(dailyButton, Characters.canGoBackToDaily(this))
         ui.setEnabled(stopSongButton, MascotService.playingName != null)
+        storageText.text = ApkUpdater.storageText(this)
+        deleteFileButton.visibility = if (ApkUpdater.storedBytes(this) > 0) View.VISIBLE else View.GONE
     }
 
     private fun charChanged() {
@@ -545,8 +575,8 @@ class MainActivity : AppCompatActivity() {
             background = ui.rounded(ui.accentSoft, 16f)
         }
         box.addView(ui.title("🎁 新しい版（${info.version}）があります", 15f))
-        box.addView(ui.note("ダウンロードした APK を開くと、上書きで更新されます（設定はそのまま残ります）。"))
-        box.addView(ui.full(ui.button("ダウンロードする", Ui.Style.PRIMARY) { openUrl(info.url) }, 4))
+        box.addView(ui.note("ボタンを押すと、ダウンロードしてインストールの画面が出ます。設定はそのまま残ります。ダウンロードしたファイルは、新しい版を入れたあとに開くと自動で消します。"))
+        box.addView(ui.full(ui.button("アップデートする", Ui.Style.PRIMARY) { ApkUpdater.start(this, info) }, 4))
         updateBox.addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             topMargin = px(8)
             bottomMargin = px(4)
@@ -574,12 +604,12 @@ class MainActivity : AppCompatActivity() {
         val message = buildString {
             append("いまの版は ${BuildConfig.VERSION_NAME} です。アップデートすると、新しい機能や直したところが使えます。")
             if (notes.isNotBlank()) append("\n\n変わったところ\n").append(notes)
-            append("\n\nダウンロードした APK を開くと、上書きで更新されます（設定はそのまま残ります）。")
+            append("\n\n「アップデートする」を押すと、ダウンロードしてインストールの画面が出ます。設定はそのまま残ります。ダウンロードしたファイルは、新しい版を入れたあとにこのアプリを開くと自動で消します。")
         }
         updateDialog = AlertDialog.Builder(this)
             .setTitle("新しい版（${info.version}）があります")
             .setMessage(message)
-            .setPositiveButton("ダウンロードする") { _, _ -> openUrl(info.url) }
+            .setPositiveButton("アップデートする") { _, _ -> ApkUpdater.start(this, info) }
             .setNegativeButton("あとで") { _, _ -> UpdateChecker.snooze(this, info) }
             .setNeutralButton("くわしく") { _, _ -> openUrl(info.pageUrl) }
             .setOnCancelListener { UpdateChecker.snooze(this, info) }
