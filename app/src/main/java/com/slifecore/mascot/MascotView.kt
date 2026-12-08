@@ -41,6 +41,8 @@ class MascotView(context: Context, private val host: Host) : View(context) {
         /** ダブルタップ・長押しに動きが割り当てられているか */
         fun hasAction(g: Gesture): Boolean
         fun onGesture(g: Gesture)
+        /** 「！」をタップしたとき：アップデートのお知らせを開く */
+        fun openUpdate()
     }
 
     private class Loaded(val info: CharacterInfo, val bmp: Bitmap, val skin: Int?)
@@ -546,6 +548,15 @@ class MascotView(context: Context, private val host: Host) : View(context) {
 
         if (notes.isNotEmpty()) drawNotes(canvas, headX, headY, img.width * scale, kSize)
         MusicState.label?.let { drawLabel(canvas, it, headY) }
+        if (updateBadge) {
+            // キャラの右上（頭の横）
+            pts[0] = img.width * 0.92f
+            pts[1] = img.height * 0.1f
+            matrix.mapPoints(pts)
+            drawBadge(canvas, pts[0], pts[1])
+        } else {
+            badgeR = 0f
+        }
     }
 
     /** 小さく表示しているときも線や口が見えるように、少しだけ太く・大きくする */
@@ -637,6 +648,50 @@ class MascotView(context: Context, private val host: Host) : View(context) {
             canvas.drawText(n.ch, x, y, notePaint)
         }
     }
+
+    // ---------- アップデートの「！」 ----------
+
+    private var updateBadge = false
+    private var badgeX = 0f
+    private var badgeY = 0f
+    private var badgeR = 0f
+    private val badgeFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(0xF2, 0x5C, 0x78) }
+    private val badgeRing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        color = Color.WHITE
+    }
+    private val badgeText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        typeface = Typeface.DEFAULT_BOLD
+        textAlign = Paint.Align.CENTER
+    }
+
+    /** 新しい版があるときは、右上に「！」を出す */
+    fun setUpdateBadge(on: Boolean) {
+        if (updateBadge == on) return
+        updateBadge = on
+        invalidate()
+    }
+
+    private fun drawBadge(canvas: Canvas, cx: Float, cy: Float) {
+        // ときどき、ぴょこっと跳ねて気づいてもらう
+        val t = now() % 3000L
+        val jump = if (t < 400) sin(t / 400f * PI.toFloat()) * 3f * density else 0f
+        val r = max(9f * density, 13f * charHeightPx / 380f)
+        val x = min(cx, width - r - 2 * density)
+        val y = max(r + 2 * density, cy) - jump
+        badgeX = x
+        badgeY = y
+        badgeR = r
+        badgeRing.strokeWidth = r * 0.18f
+        canvas.drawCircle(x, y, r, badgeFill)
+        canvas.drawCircle(x, y, r, badgeRing)
+        badgeText.textSize = r * 1.35f
+        val fm = badgeText.fontMetrics
+        canvas.drawText("!", x, y - (fm.ascent + fm.descent) / 2, badgeText)
+    }
+
+    private fun hitBadge(x: Float, y: Float) = badgeR > 0 && hypot(x - badgeX, y - badgeY) < badgeR * 1.8f
 
     // 曲名が長いときの横スクロール
     private var labelText: String? = null
@@ -736,6 +791,9 @@ class MascotView(context: Context, private val host: Host) : View(context) {
                 removeCallbacks(longPress)
                 if (dragging) {
                     host.dragEnded()
+                } else if (!longPressed && hitBadge(e.x, e.y)) {
+                    host.openUpdate()
+                    performClick()
                 } else if (!longPressed) {
                     val t = now()
                     val isDouble = t - lastTapAt < ViewConfiguration.getDoubleTapTimeout() &&

@@ -25,7 +25,7 @@ Android 向けのマスコットアプリです。ほかのアプリの上（`TY
 | `Gestures.kt` | ダブルタップ・長押しの種類と、割り当てられる動きの一覧（`GestureAction`） |
 | `MediaListener.kt` | 通知へのアクセスを許可してもらうためだけの空のサービス（MediaSessionManager に必要） |
 | `MascotTileService.kt` | クイック設定のタイル |
-| `UpdateChecker.kt` | GitHub Releases の新しい版の確認と、更新をすすめる通知・モーダル |
+| `UpdateChecker.kt` | GitHub Releases の新しい版の確認と、更新をすすめる通知・モーダル（キャラの右上の「！」は `MascotView.drawBadge`） |
 | `assets/characters/` | キャラ画像と `characters.json`（デスクトップ版からコピー） |
 | `res/raw/test_humming.wav` | テスト用ハミング（自作の合成音） |
 

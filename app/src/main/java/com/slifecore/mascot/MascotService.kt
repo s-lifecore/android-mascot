@@ -509,6 +509,17 @@ class MascotService : Service(), MascotView.Host {
         }
     }
 
+    override fun openUpdate() {
+        val i = Intent(this, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .putExtra(MainActivity.EXTRA_SHOW_UPDATE, true)
+        try {
+            startActivity(i)
+        } catch (e: Exception) {
+            Log.w(TAG, "openUpdate", e)
+        }
+    }
+
     private fun openSettings() {
         val i = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         try {
@@ -558,6 +569,7 @@ class MascotService : Service(), MascotView.Host {
                 }
             }
             maybeCheckUpdate()
+            view?.setUpdateBadge(UpdateChecker.known?.isNewer == true)
             handler.postDelayed(this, 1000)
         }
     }

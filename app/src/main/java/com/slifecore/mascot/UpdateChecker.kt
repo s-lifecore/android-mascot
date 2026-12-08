@@ -41,6 +41,9 @@ object UpdateChecker {
     }
 
     private var last: Info? = null
+
+    /** 最後に確かめた結果（キャラの「！」の表示に使う） */
+    val known: Info? get() = last
     private var checking = false
 
     /** force = true なら、使い回さずに必ず GitHub に聞く（「新しい版を確かめる」ボタン） */
