@@ -123,7 +123,7 @@ class MascotView(context: Context, private val host: Host) : View(context) {
 
     fun setCharacter(info: CharacterInfo, bmp: Bitmap) {
         // まぶたを塗る肌の色は、両目のあいだの色を取る
-        val skin = info.eyes?.let { e ->
+        val skin = info.skin ?: info.eyes?.let { e ->
             val sx = ((e[0].x + e[1].x) / 2).roundToInt().coerceIn(0, bmp.width - 1)
             val sy = ((e[0].y + e[1].y) / 2).roundToInt().coerceIn(0, bmp.height - 1)
             bmp.getPixel(sx, sy) or (0xFF shl 24)
@@ -567,6 +567,7 @@ class MascotView(context: Context, private val host: Host) : View(context) {
 
     private fun drawEyes(canvas: Canvas, c: Loaded, left: Float, right: Float, happyShape: Boolean) {
         val eyes = c.info.eyes ?: return
+        if (!c.info.blink) return // もとから目を閉じている子は、まばたきしない
         val skin = c.skin ?: return
         val rx = c.info.eyeRx
         val ry = c.info.eyeRy

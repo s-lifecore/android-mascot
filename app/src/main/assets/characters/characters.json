@@ -859,5 +859,744 @@
   "label": "しばいぬ2",
   "group": "どうぶつ",
   "file": "more/atarashii_28.png"
+ },
+ "boy_01": {
+  "label": "クールな男の子1",
+  "group": "男の子",
+  "file": "boys/boy_01.png",
+  "eyes": [
+   [
+    65,
+    103
+   ],
+   [
+    101,
+    97
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   84,
+   120
+  ],
+  "lash": "#2b2138",
+  "skin": "#fdf1f1"
+ },
+ "boy_02": {
+  "label": "まじめな男の子1",
+  "group": "男の子",
+  "file": "boys/boy_02.png",
+  "eyes": [
+   [
+    63,
+    106
+   ],
+   [
+    98,
+    104
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   82,
+   122
+  ],
+  "lash": "#1a0f30",
+  "skin": "#fdf7f7"
+ },
+ "boy_03": {
+  "label": "まじめな男の子2",
+  "group": "男の子",
+  "file": "boys/boy_03.png",
+  "eyes": [
+   [
+    62,
+    109
+   ],
+   [
+    102,
+    101
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   80,
+   122
+  ],
+  "lash": "#0a0521",
+  "skin": "#fcf8f8"
+ },
+ "boy_04": {
+  "label": "元気な男の子1",
+  "group": "男の子",
+  "file": "boys/boy_04.png",
+  "eyes": [
+   [
+    58,
+    103
+   ],
+   [
+    105,
+    99
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   86,
+   113
+  ],
+  "lash": "#2b2138",
+  "blink": false,
+  "skin": "#fefbfb"
+ },
+ "boy_05": {
+  "label": "知的な男の子1",
+  "group": "男の子",
+  "file": "boys/boy_05.png",
+  "eyes": [
+   [
+    73,
+    103
+   ],
+   [
+    108,
+    103
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   91,
+   121
+  ],
+  "lash": "#0a031b",
+  "skin": "#faf5f5"
+ },
+ "boy_06": {
+  "label": "スポーティな男の子1",
+  "group": "男の子",
+  "file": "boys/boy_06.png",
+  "eyes": [
+   [
+    67,
+    105
+   ],
+   [
+    103,
+    100
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   84,
+   118
+  ],
+  "lash": "#2c203f",
+  "skin": "#fdf4f4"
+ },
+ "boy_07": {
+  "label": "クールな男の子2",
+  "group": "男の子",
+  "file": "boys/boy_07.png",
+  "eyes": [
+   [
+    62,
+    107
+   ],
+   [
+    100,
+    102
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   82,
+   120
+  ],
+  "lash": "#170c23",
+  "skin": "#fefbfb"
+ },
+ "boy_08": {
+  "label": "おしゃれな男の子1",
+  "group": "男の子",
+  "file": "boys/boy_08.png",
+  "eyes": [
+   [
+    67,
+    110
+   ],
+   [
+    103,
+    100
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   86,
+   118
+  ],
+  "lash": "#2b2138",
+  "skin": "#fdfafa"
+ },
+ "boy_09": {
+  "label": "クールな男の子3",
+  "group": "男の子",
+  "file": "boys/boy_09.png",
+  "eyes": [
+   [
+    63,
+    105
+   ],
+   [
+    101,
+    98
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   82,
+   119
+  ],
+  "lash": "#0c0928",
+  "skin": "#fdf6f7"
+ },
+ "boy_10": {
+  "label": "まじめな男の子3",
+  "group": "男の子",
+  "file": "boys/boy_10.png",
+  "eyes": [
+   [
+    64,
+    104
+   ],
+   [
+    103,
+    101
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   82,
+   118
+  ],
+  "lash": "#0b061d",
+  "skin": "#fcf6f6"
+ },
+ "boy_11": {
+  "label": "まじめな男の子4",
+  "group": "男の子",
+  "file": "boys/boy_11.png",
+  "eyes": [
+   [
+    63,
+    105
+   ],
+   [
+    100,
+    95
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   80,
+   117
+  ],
+  "lash": "#0a0316",
+  "skin": "#fdf9f9"
+ },
+ "boy_12": {
+  "label": "元気な男の子2",
+  "group": "男の子",
+  "file": "boys/boy_12.png",
+  "eyes": [
+   [
+    65,
+    106
+   ],
+   [
+    102,
+    98
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   84,
+   118
+  ],
+  "lash": "#180f2a",
+  "skin": "#fcf8f8"
+ },
+ "boy_13": {
+  "label": "おっとりした男の子1",
+  "group": "男の子",
+  "file": "boys/boy_13.png",
+  "eyes": [
+   [
+    63,
+    108
+   ],
+   [
+    105,
+    102
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   84,
+   118
+  ],
+  "lash": "#2b2138",
+  "blink": false,
+  "skin": "#fdf7f6"
+ },
+ "boy_14": {
+  "label": "クールな男の子4",
+  "group": "男の子",
+  "file": "boys/boy_14.png",
+  "eyes": [
+   [
+    68,
+    105
+   ],
+   [
+    105,
+    93
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   86,
+   113
+  ],
+  "lash": "#0c0729",
+  "skin": "#fdf9f9"
+ },
+ "boy_15": {
+  "label": "スポーティな男の子2",
+  "group": "男の子",
+  "file": "boys/boy_15.png",
+  "eyes": [
+   [
+    63,
+    103
+   ],
+   [
+    98,
+    102
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   82,
+   117
+  ],
+  "lash": "#0b061d",
+  "skin": "#faf4f4"
+ },
+ "boy_16": {
+  "label": "元気な男の子3",
+  "group": "男の子",
+  "file": "boys/boy_16.png",
+  "eyes": [
+   [
+    68,
+    105
+   ],
+   [
+    100,
+    98
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   85,
+   116
+  ],
+  "lash": "#140e32",
+  "skin": "#fbf8f8"
+ },
+ "boy_17": {
+  "label": "ねこみみの男の子1",
+  "group": "男の子",
+  "file": "boys/boy_17.png",
+  "eyes": [
+   [
+    65,
+    113
+   ],
+   [
+    102,
+    106
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   84,
+   124
+  ],
+  "lash": "#2b2138",
+  "skin": "#fdf0f0"
+ },
+ "boy_18": {
+  "label": "元気な男の子4",
+  "group": "男の子",
+  "file": "boys/boy_18.png",
+  "eyes": [
+   [
+    67,
+    113
+   ],
+   [
+    103,
+    103
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   86,
+   120
+  ],
+  "lash": "#2b2138",
+  "blink": false,
+  "skin": "#fefdfd"
+ },
+ "boy_19": {
+  "label": "クールな男の子5",
+  "group": "男の子",
+  "file": "boys/boy_19.png",
+  "eyes": [
+   [
+    62,
+    107
+   ],
+   [
+    100,
+    96
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   82,
+   119
+  ],
+  "lash": "#0f0721",
+  "skin": "#fdf6f6"
+ },
+ "boy_20": {
+  "label": "クールな男の子6",
+  "group": "男の子",
+  "file": "boys/boy_20.png",
+  "eyes": [
+   [
+    64,
+    104
+   ],
+   [
+    100,
+    95
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   82,
+   115
+  ],
+  "lash": "#140c2d",
+  "skin": "#fdfafa"
+ },
+ "boy_21": {
+  "label": "クールな男の子7",
+  "group": "男の子",
+  "file": "boys/boy_21.png",
+  "eyes": [
+   [
+    62,
+    103
+   ],
+   [
+    100,
+    97
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   82,
+   114
+  ],
+  "lash": "#0c051a",
+  "skin": "#fdf8f8"
+ },
+ "boy_22": {
+  "label": "クールな男の子8",
+  "group": "男の子",
+  "file": "boys/boy_22.png",
+  "eyes": [
+   [
+    63,
+    108
+   ],
+   [
+    100,
+    97
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   82,
+   118
+  ],
+  "lash": "#0d061f",
+  "skin": "#fefafa"
+ },
+ "boy_23": {
+  "label": "スポーティな男の子3",
+  "group": "男の子",
+  "file": "boys/boy_23.png",
+  "eyes": [
+   [
+    62,
+    105
+   ],
+   [
+    98,
+    95
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   80,
+   115
+  ],
+  "lash": "#160f2b",
+  "skin": "#fbf7f7"
+ },
+ "boy_24": {
+  "label": "スポーティな男の子4",
+  "group": "男の子",
+  "file": "boys/boy_24.png",
+  "eyes": [
+   [
+    57,
+    100
+   ],
+   [
+    94,
+    88
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   76,
+   110
+  ],
+  "lash": "#3c2a55",
+  "skin": "#fbf8f7"
+ },
+ "boy_25": {
+  "label": "スポーティな男の子5",
+  "group": "男の子",
+  "file": "boys/boy_25.png",
+  "eyes": [
+   [
+    70,
+    108
+   ],
+   [
+    107,
+    97
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   88,
+   118
+  ],
+  "lash": "#0a051c",
+  "skin": "#fdf0ef"
+ },
+ "boy_26": {
+  "label": "スポーティな男の子6",
+  "group": "男の子",
+  "file": "boys/boy_26.png",
+  "eyes": [
+   [
+    62,
+    102
+   ],
+   [
+    100,
+    95
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   82,
+   111
+  ],
+  "lash": "#10051c",
+  "skin": "#fbf2f3"
+ },
+ "boy_27": {
+  "label": "スポーティな男の子7",
+  "group": "男の子",
+  "file": "boys/boy_27.png",
+  "eyes": [
+   [
+    76,
+    104
+   ],
+   [
+    110,
+    95
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   92,
+   113
+  ],
+  "lash": "#2a1f46",
+  "skin": "#fdfcfc"
+ },
+ "boy_28": {
+  "label": "スポーティな男の子8",
+  "group": "男の子",
+  "file": "boys/boy_28.png",
+  "eyes": [
+   [
+    68,
+    106
+   ],
+   [
+    101,
+    96
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   85,
+   115
+  ],
+  "lash": "#2a2f75",
+  "skin": "#fbf7f8"
+ },
+ "boy_29": {
+  "label": "スポーティな男の子9",
+  "group": "男の子",
+  "file": "boys/boy_29.png",
+  "eyes": [
+   [
+    60,
+    105
+   ],
+   [
+    98,
+    104
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   78,
+   116
+  ],
+  "lash": "#10081a",
+  "skin": "#fbf7f9"
+ },
+ "boy_30": {
+  "label": "元気な男の子5",
+  "group": "男の子",
+  "file": "boys/boy_30.png",
+  "eyes": [
+   [
+    78,
+    103
+   ],
+   [
+    113,
+    101
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   96,
+   113
+  ],
+  "lash": "#2b2138",
+  "skin": "#fdfbfb"
+ },
+ "boy_31": {
+  "label": "スポーティな男の子10",
+  "group": "男の子",
+  "file": "boys/boy_31.png",
+  "eyes": [
+   [
+    62,
+    103
+   ],
+   [
+    100,
+    96
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   82,
+   114
+  ],
+  "lash": "#080411",
+  "skin": "#fbf7f6"
+ },
+ "boy_32": {
+  "label": "スポーティな男の子11",
+  "group": "男の子",
+  "file": "boys/boy_32.png",
+  "eyes": [
+   [
+    58,
+    101
+   ],
+   [
+    99,
+    94
+   ]
+  ],
+  "eyeRx": 10,
+  "eyeRy": 9,
+  "mouth": [
+   78,
+   112
+  ],
+  "lash": "#100621",
+  "skin": "#fbf6f6"
  }
 }

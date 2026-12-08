@@ -22,6 +22,10 @@ data class CharacterInfo(
     val eyeRy: Float,
     val mouth: PointF?,
     val lash: Int,
+    /** まぶたの色（書いていなければ、両目のあいだの色を取る） */
+    val skin: Int? = null,
+    /** false なら、まばたきしない（もとから目を閉じている子） */
+    val blink: Boolean = true,
 ) {
     val swayOnly: Boolean get() = eyes == null
     val menuLabel: String get() = if (swayOnly) "$label（揺れのみ）" else label
@@ -66,6 +70,14 @@ object Characters {
                 eyeRy = o.optDouble("eyeRy", 13.0).toFloat(),
                 mouth = mouth,
                 lash = lash,
+                skin = o.optString("skin", "").takeIf { it.isNotEmpty() }?.let {
+                    try {
+                        Color.parseColor(it)
+                    } catch (e: IllegalArgumentException) {
+                        null
+                    }
+                },
+                blink = o.optBoolean("blink", true),
             )
         }
         cache = list
