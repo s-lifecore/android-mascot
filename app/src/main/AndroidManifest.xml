@@ -66,6 +66,15 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <!-- アップデートのあと、前にキャラを出していたら出しなおす（このアプリにしか届かない知らせ） -->
+        <receiver
+            android:name=".UpdatedReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <!-- アプリを閉じていても、ときどき新しい版を確かめて通知する -->
         <service
             android:name=".UpdateJobService"

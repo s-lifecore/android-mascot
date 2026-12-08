@@ -59,6 +59,8 @@ class MascotService : Service(), MascotView.Host {
         const val ACTION_PLAY = "com.slifecore.mascot.PLAY"
         const val ACTION_STOP_SONG = "com.slifecore.mascot.STOP_SONG"
         const val ACTION_RESET_POSITION = "com.slifecore.mascot.RESET_POSITION"
+        /** アップデートのあとなどに、前と同じ様子（出す・隠す）に戻す */
+        const val ACTION_RESTORE = "com.slifecore.mascot.RESTORE"
         const val EXTRA_URI = "uri"
         const val EXTRA_NAME = "name"
 
@@ -73,6 +75,20 @@ class MascotService : Service(), MascotView.Host {
         /** 出す（すでに出ていれば、設定を読み直す） */
         fun show(context: Context) {
             ContextCompat.startForegroundService(context, Intent(context, MascotService::class.java).setAction(ACTION_SHOW))
+        }
+
+        /**
+         * 前に出していたなら、同じ様子で出しなおす（アップデートのあと・アプリを開いたとき）。
+         * 「しまう」でしまっていたときは何もしない。
+         */
+        fun restoreIfWanted(context: Context) {
+            if (running || !Prefs(context).wantShown || !Settings.canDrawOverlays(context)) return
+            try {
+                ContextCompat.startForegroundService(context, Intent(context, MascotService::class.java).setAction(ACTION_RESTORE))
+            } catch (e: Exception) {
+                // 裏からは始められないとき（Android の制限）。次にアプリを開いたときに出しなおす
+                Log.w(TAG, "restore", e)
+            }
         }
 
         /** 出ているときだけ命令を送る */
@@ -145,6 +161,7 @@ class MascotService : Service(), MascotView.Host {
         running = true
         when (intent?.action) {
             ACTION_QUIT -> {
+                prefs.wantShown = false
                 quit()
                 return START_NOT_STICKY
             }
@@ -162,8 +179,13 @@ class MascotService : Service(), MascotView.Host {
                 applyLayout(resetPosition = true)
             }
             ACTION_SHOW -> {
+                prefs.wantShown = true
                 if (wasRunning && attached) view?.surprise()
                 setHidden(false)
+            }
+            ACTION_RESTORE -> {
+                // 前に隠していたなら、隠したまま始める
+                if (!wasRunning) hidden = prefs.hiddenSaved
             }
         }
         ensureView()
@@ -320,6 +342,7 @@ class MascotService : Service(), MascotView.Host {
     private fun setHidden(h: Boolean) {
         if (hidden == h) return
         hidden = h
+        prefs.hiddenSaved = h
         if (h) removeView() else attachView()
         updateNotification()
     }

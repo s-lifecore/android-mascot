@@ -112,6 +112,9 @@ class MainActivity : AppCompatActivity() {
         forceUpdateDialog = intent?.getBooleanExtra(EXTRA_SHOW_UPDATE, false) == true
         downloadNow = intent?.getBooleanExtra(EXTRA_DOWNLOAD_NOW, false) == true
 
+        // 前に出していたのに止まっていたら（アップデートのあとなど）、同じ様子で出しなおす
+        if (intent?.getBooleanExtra(EXTRA_AUTO_SHOW, false) != true) MascotService.restoreIfWanted(this)
+
         if (intent?.getBooleanExtra(EXTRA_AUTO_SHOW, false) == true) {
             // クイック設定のタイルから：出して、すぐ元の画面に戻る
             MascotService.show(this)

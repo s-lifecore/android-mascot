@@ -76,6 +76,19 @@ class Prefs(context: Context) {
         get() = sp.getString("downloadedVersion", null)
         set(v) = sp.edit().putString("downloadedVersion", v).apply()
 
+    /**
+     * キャラを出しておきたいか（「キャラを出す」で true、「しまう」で false）。
+     * アップデートでアプリが入れ替わったあと、元の様子に戻すために使う。
+     */
+    var wantShown: Boolean
+        get() = sp.getBoolean("wantShown", false)
+        set(v) = sp.edit().putBoolean("wantShown", v).apply()
+
+    /** キャラを隠していたか */
+    var hiddenSaved: Boolean
+        get() = sp.getBoolean("hiddenSaved", false)
+        set(v) = sp.edit().putBoolean("hiddenSaved", v).apply()
+
     /** 新しい版を最後に確かめた時刻 */
     var lastUpdateCheck: Long
         get() = sp.getLong("lastUpdateCheck", 0L)
