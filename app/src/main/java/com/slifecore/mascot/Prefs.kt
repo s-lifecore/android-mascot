@@ -60,6 +60,14 @@ class Prefs(context: Context) {
         get() = sp.getInt("restMinutes", 60)
         set(v) = sp.edit().putInt("restMinutes", v).apply()
 
+    /**
+     * アプリを開いていないあいだ（4 時間ごとの見回り）に消した、アップデート用のファイルの大きさ。
+     * 次にアプリを開いたときに「消しておきました」と知らせて、0 に戻す。
+     */
+    var cleanedWhileAway: Long
+        get() = sp.getLong("cleanedWhileAway", 0L)
+        set(v) = sp.edit().putLong("cleanedWhileAway", v).apply()
+
     /** あいさつなど「1日1回」のことばを、最後に言った日（yyyy-MM-dd） */
     fun saidOn(key: String): String? = sp.getString("said_$key", null)
     fun markSaid(key: String, date: String) = sp.edit().putString("said_$key", date).apply()

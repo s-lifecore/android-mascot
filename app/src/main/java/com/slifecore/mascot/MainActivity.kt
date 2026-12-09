@@ -104,8 +104,11 @@ class MainActivity : AppCompatActivity() {
         prefs = Prefs(this)
         ui = Ui(this)
         UpdateJobService.schedule(this)
-        // 新しい版を入れたあとに開いたら、使い終わったアップデート用のファイルを消して、そう知らせる
-        val freed = ApkUpdater.cleanup(this)
+        // おそうじ：使い終わったアップデート用のファイル・キャッシュなどを消す。
+        // アップデート用のファイルを消したときは、そう知らせる（見回りで先に消していた分も）
+        val swept = Housekeeping.sweep(this)
+        val freed = swept.apk + prefs.cleanedWhileAway
+        prefs.cleanedWhileAway = 0L
         if (freed > 0) {
             Toast.makeText(this, "アップデートが終わったので、使い終わったファイル（${ApkUpdater.mb(freed)}）を消しました", Toast.LENGTH_LONG).show()
         }
@@ -520,7 +523,9 @@ class MainActivity : AppCompatActivity() {
         longPressValue.text = prefs.longPressAction.label
         ui.setEnabled(dailyButton, Characters.canGoBackToDaily(this))
         ui.setEnabled(stopSongButton, MascotService.playingName != null)
-        storageText.text = ApkUpdater.storageText(this)
+        storageText.text = ApkUpdater.storageText(this) +
+            "\nこのアプリが置いているファイル：${Housekeeping.mb(Housekeeping.usedBytes(this))}。" +
+            "キャッシュはためず、アプリを開いたときと4時間ごとに、いらないものを消しています。"
         deleteFileButton.visibility = if (ApkUpdater.storedBytes(this) > 0) View.VISIBLE else View.GONE
     }
 
@@ -612,6 +617,8 @@ class MainActivity : AppCompatActivity() {
         if (removable) {
             r.addView(ui.button("外す", Ui.Style.OUTLINE) {
                 prefs.songs = prefs.songs.filter { it.uri != uri }
+                // その曲を読むための許可も返す（Android 側にたまっていかないように）
+                if (uri != null) Housekeeping.releaseSong(this, uri)
                 renderSongs()
             }.apply {
                 textSize = 13f

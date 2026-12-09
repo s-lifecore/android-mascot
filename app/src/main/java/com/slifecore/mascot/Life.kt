@@ -205,7 +205,9 @@ class Life(private val context: Context, private val host: Host) {
         val last = recentKeys[sbn.key]
         recentKeys[sbn.key] = now
         if (last != null && now - last < 10_000) return
-        if (recentKeys.size > 50) recentKeys.entries.removeAll { now - it.value > 60_000 }
+        // 古い記録は捨てる（ずっと増えていかないように）
+        if (recentKeys.size > 20) recentKeys.entries.removeAll { now - it.value > 60_000 }
+        if (recentKeys.size > 100) recentKeys.clear()
 
         // 件名（タイトル）だけを使う。本文は出さない
         val title = n.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim()

@@ -16,6 +16,16 @@ import android.util.Log
 class UpdateJobService : JobService() {
 
     override fun onStartJob(params: JobParameters): Boolean {
+        // ついでに、おそうじ（アップデート用のファイルを消したら、次にアプリを開いたときに知らせる）
+        try {
+            val r = Housekeeping.sweep(this)
+            if (r.apk > 0) {
+                val p = Prefs(this)
+                p.cleanedWhileAway = p.cleanedWhileAway + r.apk
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("UpdateJobService", "sweep", e)
+        }
         UpdateChecker.check(this, force = true) { info ->
             UpdateChecker.notifyIfNeeded(this, info)
             jobFinished(params, false)
