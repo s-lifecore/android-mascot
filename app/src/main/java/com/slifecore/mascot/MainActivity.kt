@@ -253,7 +253,7 @@ class MainActivity : AppCompatActivity() {
         // いっしょに過ごす
         ui.header(root, "🏠", "いっしょに過ごす")
         val life = ui.card(root)
-        life.addView(ui.title("モード（どちらか1つ）", 15f))
+        life.addView(ui.title("モード（1つ選ぶ）", 15f))
         val group = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
         val musicRadio = RadioButton(this).apply {
             id = View.generateViewId()
@@ -267,14 +267,31 @@ class MainActivity : AppCompatActivity() {
             textSize = 15f
             setTextColor(ui.text)
         }
+        val bothRadio = RadioButton(this).apply {
+            id = View.generateViewId()
+            text = "🎧📩 どちらも"
+            textSize = 15f
+            setTextColor(ui.text)
+        }
         group.addView(musicRadio)
         group.addView(notifyRadio)
-        group.check(if (prefs.notifyMode) notifyRadio.id else musicRadio.id)
+        group.addView(bothRadio)
+        group.check(
+            when (prefs.mode) {
+                MODE_BOTH -> bothRadio.id
+                MODE_NOTIFY -> notifyRadio.id
+                else -> musicRadio.id
+            },
+        )
         life.addView(group)
         modeNote = ui.note("")
         life.addView(modeNote)
         group.setOnCheckedChangeListener { _, id ->
-            prefs.mode = if (id == notifyRadio.id) MODE_NOTIFY else MODE_MUSIC
+            prefs.mode = when (id) {
+                bothRadio.id -> MODE_BOTH
+                notifyRadio.id -> MODE_NOTIFY
+                else -> MODE_MUSIC
+            }
             MascotService.send(this, MascotService.ACTION_REFRESH)
             refreshStatus()
         }
@@ -515,6 +532,8 @@ class MainActivity : AppCompatActivity() {
         modeNote.text = when {
             prefs.notifyMode && !MascotService.hasNotificationAccess(this) ->
                 "⚠ 通知を知らせるには、上の「曲名・通知を知らせる（通知へのアクセス）」を許可してください。"
+            prefs.mode == MODE_BOTH ->
+                "ふだんは音楽にノって、曲名を頭の上に出します。通知が届いたら、曲名のところに5秒だけ「アプリ名：件名」を出して、また曲名に戻ります（本文は出しません）。そのあいだにキャラをタップすると、その通知を開きます。"
             prefs.notifyMode ->
                 "通知が届くと、キャラが跳ねて「アプリ名：件名」を吹き出しで知らせます（本文は出しません）。吹き出しが出ているあいだにキャラをタップすると、その通知を開きます。音楽にはノりません。"
             else ->

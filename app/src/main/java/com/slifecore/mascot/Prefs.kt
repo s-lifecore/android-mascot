@@ -26,17 +26,17 @@ class Prefs(context: Context) {
 
     /** 一緒に聴くモード（ほかのアプリの音楽に乗る）。最初からオン */
     /**
-     * いっしょに過ごすときのモード：MODE_MUSIC（音楽を一緒に聴く）か MODE_NOTIFY（通知を知らせる）のどちらか。
+     * いっしょに過ごすときのモード：MODE_MUSIC（音楽を一緒に聴く）・MODE_NOTIFY（通知を知らせる）・MODE_BOTH（どちらも）。
      */
     var mode: String
         get() = sp.getString("mode", MODE_MUSIC) ?: MODE_MUSIC
         set(v) = sp.edit().putString("mode", v).apply()
 
     /** 一緒に聴くモード（ほかのアプリの音楽に乗る）か */
-    val listen: Boolean get() = mode == MODE_MUSIC
+    val listen: Boolean get() = mode == MODE_MUSIC || mode == MODE_BOTH
 
     /** 通知を知らせるモードか */
-    val notifyMode: Boolean get() = mode == MODE_NOTIFY
+    val notifyMode: Boolean get() = mode == MODE_NOTIFY || mode == MODE_BOTH
 
     // ---------- 暮らしの動き（それぞれオン／オフ。はじめはオン） ----------
 
@@ -153,3 +153,5 @@ class Prefs(context: Context) {
 
 const val MODE_MUSIC = "music"
 const val MODE_NOTIFY = "notify"
+/** どちらも：ふだんは音楽にノり、通知が来たら曲名のところに 5 秒だけ通知を出す */
+const val MODE_BOTH = "both"

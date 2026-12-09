@@ -216,7 +216,8 @@ class Life(private val context: Context, private val host: Host) {
         val secret = n.visibility == Notification.VISIBILITY_SECRET
         val text = if (!title.isNullOrBlank() && !secret) "📩 $appName：$title" else "📩 ${appName}から通知がきたよ"
         val pi = n.contentIntent
-        post(text, 6000, onTap = pi?.let { { host.sendIntent(it) } }, surprised = true, now = true)
+        // 5 秒だけ出す（音楽にノっているときは、曲名のところに出て、終わったら曲名に戻る）
+        post(text, 5000, onTap = pi?.let { { host.sendIntent(it) } }, surprised = true, now = true)
     }
 
     // ---------- はじめ・おわり ----------
