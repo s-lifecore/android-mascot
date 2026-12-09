@@ -597,9 +597,9 @@ class MascotService : Service(), MascotView.Host, Life.Host {
     override fun onWokeUp() = life.onWokeUp()
 
     /** 通知が届いた（MediaListener から。通知を知らせるモードのときだけ知らせる） */
-    fun onNotificationPosted(sbn: android.service.notification.StatusBarNotification, appName: String) {
+    fun onNotificationPosted(sbn: android.service.notification.StatusBarNotification, appName: String, messenger: Boolean) {
         if (!running) return
-        life.onNotification(sbn, appName)
+        life.onNotification(sbn, appName, messenger)
     }
 
     override fun openUpdate() {

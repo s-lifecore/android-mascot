@@ -20,19 +20,32 @@ class MediaListener : NotificationListenerService() {
         if (!Prefs(this).notifyMode) return
         if (sbn.packageName == packageName) return
         val n = sbn.notification ?: return
+        // メッセージアプリ（LINE・Slack・Discord など）は、サイレントにしたトークや着信も必ず知らせる
+        val messenger = isMessenger(sbn, n)
+        val call = messenger && n.category == Notification.CATEGORY_CALL
         // 知らせなくてよいもの：消せない通知（音楽の再生中など）・まとめ用の通知・進み具合・システムの通知
-        if (sbn.isOngoing || !sbn.isClearable) return
+        if (!call && (sbn.isOngoing || !sbn.isClearable)) return
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
-        if (n.category in SKIP_CATEGORIES) return
-        // 音の鳴らない通知・「通知を鳴らさない（おやすみモード）」で止められている通知も知らせない
+        if (!messenger && n.category in SKIP_CATEGORIES) return
         if (rankingMap != null) {
             val r = Ranking()
             if (rankingMap.getRanking(sbn.key, r)) {
+                // おやすみモードで止められている通知は、メッセージアプリでも知らせない
                 if (!r.matchesInterruptionFilter()) return
-                if (r.importance < NotificationManager.IMPORTANCE_DEFAULT) return
+                // 通知を「オフ」にしたものは知らせない。音の鳴らない通知は、メッセージアプリだけ知らせる
+                if (r.importance == NotificationManager.IMPORTANCE_NONE) return
+                if (!messenger && r.importance < NotificationManager.IMPORTANCE_DEFAULT) return
             }
         }
-        svc.onNotificationPosted(sbn, appName(sbn))
+        svc.onNotificationPosted(sbn, appName(sbn), messenger)
+    }
+
+    /** メッセージアプリの通知か（種類が「メッセージ」・メッセージの形の通知・よく使われるメッセージアプリ） */
+    private fun isMessenger(sbn: StatusBarNotification, n: Notification): Boolean {
+        if (n.category == Notification.CATEGORY_MESSAGE) return true
+        val template = n.extras?.getString(Notification.EXTRA_TEMPLATE) ?: ""
+        if (template.endsWith("MessagingStyle")) return true
+        return sbn.packageName in MESSENGERS
     }
 
     /**
@@ -54,6 +67,22 @@ class MediaListener : NotificationListenerService() {
     }
 
     companion object {
+        /** よく使われるメッセージアプリ（通知の種類を書いていないアプリもあるため） */
+        private val MESSENGERS = setOf(
+            "jp.naver.line.android", // LINE
+            "com.Slack", // Slack
+            "com.discord", // Discord
+            "com.microsoft.teams", // Teams
+            "com.google.android.apps.dynamite", // Google Chat
+            "com.google.android.apps.messaging", // メッセージ（SMS）
+            "com.facebook.orca", // Messenger
+            "com.whatsapp", // WhatsApp
+            "org.telegram.messenger", // Telegram
+            "com.kakao.talk", // カカオトーク
+            "com.viber.voip", // Viber
+            "com.chatwork.android", // Chatwork
+        )
+
         private val SKIP_CATEGORIES = setOf(
             Notification.CATEGORY_TRANSPORT,
             Notification.CATEGORY_PROGRESS,

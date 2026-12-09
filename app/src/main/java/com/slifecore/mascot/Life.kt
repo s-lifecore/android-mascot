@@ -202,27 +202,46 @@ class Life(private val context: Context, private val host: Host) {
 
     // ---------- 通知を知らせる ----------
 
-    private val recentKeys = HashMap<String, Long>()
+    /** 通知ごとの、最後に知らせた時刻と、その通知の時刻（Notification.when） */
+    private class Seen(val at: Long, val postedWhen: Long)
+
+    private val recentKeys = HashMap<String, Seen>()
 
     /** MediaListener から呼ばれる（通知を知らせるモードのとき） */
-    fun onNotification(sbn: StatusBarNotification, appName: String) {
+    fun onNotification(sbn: StatusBarNotification, appName: String, messenger: Boolean) {
         if (!prefs.notifyMode) return
         val n = sbn.notification ?: return
         val now = SystemClock.elapsedRealtime()
-        // 同じ通知が更新されただけのときは、10 秒は知らせなおさない
+        val call = messenger && n.category == Notification.CATEGORY_CALL
         val last = recentKeys[sbn.key]
-        recentKeys[sbn.key] = now
-        if (last != null && now - last < 10_000) return
+        val skip = when {
+            last == null -> false
+            // 着信：鳴っているあいだに何度も更新されるので、1 分は知らせなおさない
+            call -> now - last.at < 60_000
+            // メッセージアプリ：同じトークの通知に新しいメッセージが来たら（通知の時刻が変わったら）知らせる。
+            // 時刻が同じなら、既読などで更新されただけなので知らせない
+            messenger -> last.postedWhen == n.`when` || now - last.at < 1500
+            // そのほか：同じ通知が更新されただけのときは、10 秒は知らせなおさない
+            else -> now - last.at < 10_000
+        }
+        recentKeys[sbn.key] = Seen(now, n.`when`)
         // 古い記録は捨てる（ずっと増えていかないように）
-        if (recentKeys.size > 20) recentKeys.entries.removeAll { now - it.value > 60_000 }
+        if (recentKeys.size > 20) recentKeys.entries.removeAll { now - it.value.at > 10 * 60_000 }
         if (recentKeys.size > 100) recentKeys.clear()
+        if (skip) return
 
         // 件名（タイトル）だけを使う。本文は出さない
         val title = n.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim()
             ?: n.extras?.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString()?.trim()
         // ロック画面で「内容を隠す」にしている通知は、アプリ名だけ
         val secret = n.visibility == Notification.VISIBILITY_SECRET
-        val text = if (!title.isNullOrBlank() && !secret) "📩 $appName：$title" else "📩 ${appName}から通知がきたよ"
+        val icon = if (call) "📞" else "📩"
+        val text = when {
+            call && !title.isNullOrBlank() && !secret -> "$icon $appName：${title}から電話だよ"
+            call -> "$icon ${appName}で電話がきてるよ"
+            !title.isNullOrBlank() && !secret -> "$icon $appName：$title"
+            else -> "$icon ${appName}から通知がきたよ"
+        }
         val pi = n.contentIntent
         // 長い通知は 2 周流してから、短い通知は 5 秒出してから消える
         // （音楽にノっているときは、曲名のところに出て、終わったら曲名に戻る）
