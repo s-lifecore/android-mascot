@@ -751,9 +751,10 @@ class MascotView(context: Context, private val host: Host) : View(context) {
      * 頭の上の吹き出しで、ひとこと話す。ms のあいだ出す（長い文は横に流れる）。
      * onTap があれば、吹き出しが出ているあいだにキャラをタップすると呼ばれる（通知を開くなど）。
      */
-    fun say(text: String, ms: Long, onTap: (() -> Unit)? = null, surprised: Boolean = false) {
+    fun say(text: String, ms: Long, onTap: (() -> Unit)? = null, surprised: Boolean = false, loops: Int = 0) {
         speech = text
-        speechUntil = now() + ms
+        speechUntil = now() + max(ms, if (loops > 0) scrollMs(text, loops) else 0L)
+        labelText = null // 同じ文がつづいても、頭から流しなおす
         speechTap = onTap
         hop()
         if (!MusicState.singing && !MusicState.grooving && mood != Mood.ASLEEP) {
@@ -763,6 +764,22 @@ class MascotView(context: Context, private val host: Host) : View(context) {
     }
 
     fun isSpeaking() = speech != null && now() < speechUntil
+
+    /**
+     * 吹き出しに収まらない文を、loops 回流し終わるまでの時間（ms）。収まる文なら 0。
+     * 流し方は drawLabel と同じ（2 秒止まる → 左へ流れる → 頭に戻る）。
+     */
+    private fun scrollMs(text: String, loops: Int): Long {
+        if (width <= 0) return 0L
+        labelPaint.textSize = 12f * density // ことばの吹き出しの文字の大きさ（drawLabel と同じ）
+        val maxW = width - 8f * density * 2 - 4 * density
+        val tw = labelPaint.measureText(text)
+        if (maxW <= 0 || tw <= maxW) return 0L
+        val loop = tw + 32f * density
+        val cycle = LABEL_PAUSE_MS + (loop / (LABEL_SPEED_DP * density) * 1000f).toLong()
+        // 最後に頭の部分が戻ってきたところを少し見せてから消す
+        return cycle * loops + 800
+    }
 
     private fun clearSpeech() {
         speech = null

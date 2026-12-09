@@ -39,12 +39,20 @@ class Life(private val context: Context, private val host: Host) {
 
     // ---------- 吹き出しの順番待ち ----------
 
-    private class Bubble(val text: String, val ms: Long, val onTap: (() -> Unit)?, val surprised: Boolean)
+    /** loops：長い文を何回流すか（0 なら ms のあいだだけ出す） */
+    private class Bubble(val text: String, val ms: Long, val onTap: (() -> Unit)?, val surprised: Boolean, val loops: Int)
 
     private val queue = ArrayDeque<Bubble>()
 
-    private fun post(text: String, ms: Long = 5000, onTap: (() -> Unit)? = null, surprised: Boolean = false, now: Boolean = false) {
-        val b = Bubble(text, ms, onTap, surprised)
+    private fun post(
+        text: String,
+        ms: Long = 5000,
+        onTap: (() -> Unit)? = null,
+        surprised: Boolean = false,
+        now: Boolean = false,
+        loops: Int = 0,
+    ) {
+        val b = Bubble(text, ms, onTap, surprised, loops)
         if (now) {
             queue.addFirst(b)
             // 通知はすぐ出す（いま話していることばより先に）
@@ -60,7 +68,7 @@ class Life(private val context: Context, private val host: Host) {
         if (!host.isShowing() || !screenOn) return
         if (!force && v.isSpeaking()) return
         val b = queue.removeFirstOrNull() ?: return
-        v.say(b.text, b.ms, b.onTap, b.surprised)
+        v.say(b.text, b.ms, b.onTap, b.surprised, b.loops)
     }
 
     // ---------- 1 秒ごと ----------
@@ -216,8 +224,9 @@ class Life(private val context: Context, private val host: Host) {
         val secret = n.visibility == Notification.VISIBILITY_SECRET
         val text = if (!title.isNullOrBlank() && !secret) "📩 $appName：$title" else "📩 ${appName}から通知がきたよ"
         val pi = n.contentIntent
-        // 5 秒だけ出す（音楽にノっているときは、曲名のところに出て、終わったら曲名に戻る）
-        post(text, 5000, onTap = pi?.let { { host.sendIntent(it) } }, surprised = true, now = true)
+        // 長い通知は 2 周流してから、短い通知は 5 秒出してから消える
+        // （音楽にノっているときは、曲名のところに出て、終わったら曲名に戻る）
+        post(text, 5000, onTap = pi?.let { { host.sendIntent(it) } }, surprised = true, now = true, loops = 2)
     }
 
     // ---------- はじめ・おわり ----------
