@@ -338,7 +338,7 @@ class MascotService : Service(), MascotView.Host, Life.Host {
         val v = MascotView(this, this)
         view = v
         val info = Characters.current(this)
-        v.setCharacter(info, Characters.loadBitmap(this, info))
+        v.setCharacter(info, Characters.loadVisual(this, info))
         v.setCharHeight(prefs.sizeDp * resources.displayMetrics.density)
         @Suppress("DEPRECATION")
         val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -582,6 +582,9 @@ class MascotService : Service(), MascotView.Host, Life.Host {
 
     private lateinit var life: Life
 
+    /** いま出しているキャラを読んだときの、マイキャラの revision */
+    private var shownRevision = -1
+
     override val mascotView: MascotView? get() = view
 
     override fun isShowing() = attached && !hidden
@@ -626,7 +629,11 @@ class MascotService : Service(), MascotView.Host, Life.Host {
     private fun refresh() {
         val v = view ?: return
         val info = Characters.current(this)
-        if (v.currentKey != info.key) v.setCharacter(info, Characters.loadBitmap(this, info))
+        if (v.currentKey != info.key || shownRevision != CustomCharacters.revision) {
+            // キャラが替わったとき・マイキャラを直したとき（目と口の位置など）は読みなおす
+            shownRevision = CustomCharacters.revision
+            v.setCharacter(info, Characters.loadVisual(this, info))
+        }
         v.setCharHeight(prefs.sizeDp * resources.displayMetrics.density)
         applyLayout()
         updateListen()
@@ -704,7 +711,7 @@ class MascotService : Service(), MascotView.Host, Life.Host {
                 val info = Characters.current(this@MascotService)
                 if (v.currentKey != info.key) {
                     // 起動したまま日付が変わったら、次の子に交代
-                    v.setCharacter(info, Characters.loadBitmap(this@MascotService, info))
+                    v.setCharacter(info, Characters.loadVisual(this@MascotService, info))
                     applyLayout()
                     updateNotification()
                 }

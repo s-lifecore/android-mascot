@@ -21,7 +21,7 @@ Android 向けの「生活を共にするマスコット」アプリです。ほ
 | `Audio.kt` | `MusicState`（サービス → View の受け渡し）、`AudioMeter`（拍・歌声の検出）、`Analyzer`（Visualizer） |
 | `Characters.kt` | キャラ一覧の読み込み・並び順・小さな画像と「今日の子」の選び方 |
 | `CharacterImagePicker.kt` | キャラを画像の一覧から選ぶダイアログ |
-| `CustomCharacters.kt` | 自分で追加したキャラ（マイキャラ）。画像の取り込み（背景を透明にする・まわりを切る・縮める）と、`filesDir/custom/` への保存 |
+| `CustomCharacters.kt` | 自分で追加したキャラ（マイキャラ）。1 枚の画像・表情の差分の画像・動く画像（GIF・WebP）の取り込み（背景を透明にする・まわりを切る・縮める）と、`filesDir/custom/` への保存 |
 | `FaceMarkDialog.kt` | 自分のキャラの目と口の位置を、画像をタップして教えてもらうダイアログ |
 | `Prefs.kt` | 設定の保存 |
 | `Gestures.kt` | ダブルタップ・長押しの種類と、割り当てられる動きの一覧（`GestureAction`） |
@@ -41,7 +41,8 @@ Android 向けの「生活を共にするマスコット」アプリです。ほ
 ## 設計上の約束
 
 - **キャラの選び方（`dailyPick`）はデスクトップ版と同じ計算にしておく。** `characters.json` の順番を変えると、PC と違う子になります。日替わりは組み込みのキャラ（`Characters.builtIns`）だけから選ぶ（自分で追加したキャラは入れない。デスクトップ版も同じ）
-- 自分で追加したキャラは、画像を `filesDir/custom/<key>.png`（高さ 560px まで）、設定を `filesDir/custom/characters.json`（組み込みと同じ形）に置く。グループは「マイキャラ」。選ぶと固定にする。2D（差分・動く画像・Live2D）と 3D（VRM など）は、設定画面にボタンだけ出して「準備中」
+- 自分で追加したキャラは、画像を `filesDir/custom/<key>.png`（高さ 560px まで）、設定を `filesDir/custom/characters.json`（組み込みと同じ形）に置く。グループは「マイキャラ」。選ぶと固定にする
+- マイキャラの種類（`kind`）：`image`（1 枚の画像。まぶたと口を描き足す）・`diff`（表情の差分の画像。`file`＝ふつう、`fileClosed`＝目を閉じた、`fileMouth`＝口を開けた。3 枚とも同じ範囲で切り出して同じ大きさにする。口が開いているときは `fileMouth`、目を閉じているときは `fileClosed` に切り替える）・`anim`（動く画像。GIF・WebP をそのまま保存し、`AnimatedImageDrawable` で動かす。Android 9 以降、8MB まで、背景は抜かない）。Live2D と 3D（VRM など）は、ボタンだけ出して「準備中」
 - `characters.json` と画像はデスクトップ版と同じものを使います。キャラを足すときは両方にそろえて足してください
 - 一覧の名前は「（雰囲気）な女の子（番号）」「（雰囲気）な男の子（番号）」の形（例：元気な女の子3）。雰囲気は おっとりした・元気な・おしとやかな・おしゃれな・クールな・スポーティな・知的な・ねこみみの・まじめな（男の子の制服の子）・音楽好きな（ヘッドホンの子。`assets/characters/music/`）。番号は雰囲気ごとに `characters.json` の順で振る
 - グループは「女の子」「男の子」「どうぶつ」。男の子の画像は `assets/characters/boys/`

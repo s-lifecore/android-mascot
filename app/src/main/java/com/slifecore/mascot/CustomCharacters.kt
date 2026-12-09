@@ -23,7 +23,8 @@ import kotlin.math.roundToInt
  * - 設定は filesDir/custom/characters.json に、組み込みの characters.json と同じ形で保存する
  * - 「今日の子」（日替わり）には入らない。選んだときだけ出てくる
  *
- * いまは画像（PNG・JPG・WebP）だけ。2D（差分・動く画像・Live2D）と 3D は準備中。
+ * 種類：1 枚の画像（目と口の位置をタップ）・表情の差分の画像（ふつう／目を閉じた／口を開けた）・
+ * 動く画像（GIF・WebP。Android 9 以降）。Live2D と 3D は準備中。
  */
 object CustomCharacters {
     private const val TAG = "CustomCharacters"
@@ -33,6 +34,10 @@ object CustomCharacters {
     private const val DEFAULT_LASH = "#3a2f3d"
 
     private var cache: List<CharacterInfo>? = null
+
+    /** マイキャラが変わるたびに増える（出ているキャラを読みなおすかどうかの目印） */
+    @Volatile var revision = 0
+        private set
 
     private fun dir(context: Context) = File(context.filesDir, DIR)
     private fun jsonFile(context: Context) = File(dir(context), "characters.json")
@@ -71,6 +76,7 @@ object CustomCharacters {
         tmp.writeText(json.toString(1))
         tmp.renameTo(jsonFile(context))
         cache = null
+        revision++
     }
 
     /** 次の「マイキャラ〇」の名前 */
@@ -89,6 +95,17 @@ object CustomCharacters {
      * うまくいけば保存した画像を返す。重いので、裏のスレッドで呼ぶこと。
      */
     fun importImage(context: Context, uri: Uri, key: String, removeBg: Boolean): Bitmap? {
+        var bmp = decode(context, uri) ?: return null
+        if (removeBg) removeBackground(bmp)
+        bmp = trim(bmp) ?: return null
+        bmp = fitHeight(bmp)
+        dir(context).mkdirs()
+        File(dir(context), "$key.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        return bmp
+    }
+
+    /** 画像を読む（大きすぎる画像は 1200px くらいまで縮めて読む）。書きかえられる形で返す */
+    private fun decode(context: Context, uri: Uri): Bitmap? {
         val cr = context.contentResolver
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
@@ -100,16 +117,131 @@ object CustomCharacters {
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
         val decoded = cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) } ?: return null
-        var bmp = if (decoded.isMutable && decoded.config == Bitmap.Config.ARGB_8888) decoded else decoded.copy(Bitmap.Config.ARGB_8888, true)
-        if (removeBg) removeBackground(bmp)
-        bmp = trim(bmp) ?: return null
-        if (bmp.height > MAX_HEIGHT) {
-            val w = (bmp.width * MAX_HEIGHT.toFloat() / bmp.height).roundToInt().coerceAtLeast(1)
-            bmp = Bitmap.createScaledBitmap(bmp, w, MAX_HEIGHT, true)
+        return if (decoded.isMutable && decoded.config == Bitmap.Config.ARGB_8888) decoded else decoded.copy(Bitmap.Config.ARGB_8888, true)
+    }
+
+    private fun fitHeight(bmp: Bitmap): Bitmap {
+        if (bmp.height <= MAX_HEIGHT) return bmp
+        val w = (bmp.width * MAX_HEIGHT.toFloat() / bmp.height).roundToInt().coerceAtLeast(1)
+        return Bitmap.createScaledBitmap(bmp, w, MAX_HEIGHT, true)
+    }
+
+    // ---------- 表情の差分の画像 ----------
+
+    /**
+     * 差分の画像を取り込む。uris は [ふつう, 目を閉じた（なければ null）, 口を開けた（なければ null）]。
+     * すべて同じ大きさ・同じ位置で切り出す（切り替えたときに、キャラがずれないように）。
+     * ふつうの画像と大きさがちがう画像は、ふつうの画像の大きさにそろえる。
+     * うまくいけば [ふつう, 目を閉じた, 口を開けた] の画像を返す（ふつうの画像は必ずある）。
+     */
+    fun importDiff(context: Context, uris: List<Uri?>, key: String, removeBg: Boolean): List<Bitmap?>? {
+        val base0 = uris.getOrNull(0)?.let { decode(context, it) } ?: return null
+        val images: List<Bitmap?> = uris.mapIndexed { i, u ->
+            if (i == 0) base0 else u?.let { decode(context, it) }?.let { b ->
+                if (b.width == base0.width && b.height == base0.height) b
+                else Bitmap.createScaledBitmap(b, base0.width, base0.height, true).copy(Bitmap.Config.ARGB_8888, true)
+            }
+        }
+        if (removeBg) images.forEach { it?.let { b -> removeBackground(b) } }
+        // すべての画像の、透明でないところを合わせた範囲で切り出す
+        val box = images.filterNotNull().mapNotNull { opaqueBox(it) }.reduceOrNull { a, b ->
+            android.graphics.Rect(min(a.left, b.left), min(a.top, b.top), max(a.right, b.right), max(a.bottom, b.bottom))
+        } ?: return null
+        val out = images.map { it?.let { b -> fitHeight(Bitmap.createBitmap(b, box.left, box.top, box.width(), box.height())) } }
+        dir(context).mkdirs()
+        listOf("", "_closed", "_mouth").forEachIndexed { i, suffix ->
+            out.getOrNull(i)?.let { b -> File(dir(context), "$key$suffix.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+        }
+        return out
+    }
+
+    fun saveDiff(context: Context, key: String, label: String, hasClosed: Boolean, hasMouth: Boolean) {
+        val json = readJson(context)
+        val o = JSONObject()
+            .put("label", label)
+            .put("group", GROUP)
+            .put("kind", KIND_DIFF)
+            .put("file", "$DIR/$key.png")
+        if (hasClosed) o.put("fileClosed", "$DIR/${key}_closed.png")
+        if (hasMouth) o.put("fileMouth", "$DIR/${key}_mouth.png")
+        json.put(key, o)
+        writeJson(context, json)
+    }
+
+    // ---------- 動く画像（GIF・WebP） ----------
+
+    /** 動く画像を読める Android か（Android 9 以降） */
+    val canAnimate: Boolean get() = android.os.Build.VERSION.SDK_INT >= 28
+
+    /** 動く画像は、この大きさまで（大きいと、メモリと電池をたくさん使うため） */
+    const val MAX_ANIM_BYTES = 8L * 1024 * 1024
+
+    /**
+     * 動く画像を、そのままの形で取り込む（filesDir/custom/<key>.gif か .webp）。
+     * 背景は抜かないので、背景が透明な GIF・WebP を使ってもらう。
+     * うまくいけば、保存したファイルの名前（custom/〇〇）を返す。だめなら理由のことばを返す。
+     */
+    fun importAnim(context: Context, uri: Uri, key: String): Result<String> {
+        if (!canAnimate) return Result.failure(Exception("動く画像は Android 9 以降で使えます"))
+        val cr = context.contentResolver
+        val type = cr.getType(uri) ?: ""
+        val ext = when {
+            type.contains("gif") -> "gif"
+            type.contains("webp") -> "webp"
+            else -> return Result.failure(Exception("GIF か WebP の画像を選んでください"))
         }
         dir(context).mkdirs()
-        File(dir(context), "$key.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        return bmp
+        val f = File(dir(context), "$key.$ext")
+        var size = 0L
+        cr.openInputStream(uri)?.use { input ->
+            f.outputStream().use { out ->
+                val buf = ByteArray(64 * 1024)
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    size += n
+                    if (size > MAX_ANIM_BYTES) {
+                        out.close()
+                        f.delete()
+                        return Result.failure(Exception("画像が大きすぎます（8MB まで）"))
+                    }
+                    out.write(buf, 0, n)
+                }
+            }
+        } ?: return Result.failure(Exception("画像を読めませんでした"))
+        val d = decodeAnimation(f)
+        if (d == null) {
+            f.delete()
+            return Result.failure(Exception("動く画像として読めませんでした"))
+        }
+        return Result.success("$DIR/$key.$ext")
+    }
+
+    fun saveAnim(context: Context, key: String, label: String, file: String) {
+        val json = readJson(context)
+        json.put(
+            key,
+            JSONObject()
+                .put("label", label)
+                .put("group", GROUP)
+                .put("kind", KIND_ANIM)
+                .put("file", file),
+        )
+        writeJson(context, json)
+    }
+
+    /** 動く画像を読む（くり返し動く Drawable）。読めなければ null */
+    fun decodeAnimation(f: File): android.graphics.drawable.Drawable? {
+        if (!canAnimate) return null
+        return try {
+            val d = android.graphics.ImageDecoder.decodeDrawable(android.graphics.ImageDecoder.createSource(f))
+            (d as? android.graphics.drawable.AnimatedImageDrawable)?.repeatCount =
+                android.graphics.drawable.AnimatedImageDrawable.REPEAT_INFINITE
+            d
+        } catch (e: Exception) {
+            Log.w(TAG, "動く画像を読めませんでした", e)
+            null
+        }
     }
 
     /** 四すみの色に近い画素を、ふちからつながっている範囲だけ透明にする */
@@ -160,6 +292,12 @@ object CustomCharacters {
 
     /** まわりの透明なところを切り落とす（キャラの足元が、ウィンドウの下にそろうように） */
     private fun trim(bmp: Bitmap): Bitmap? {
+        val r = opaqueBox(bmp) ?: return null
+        return Bitmap.createBitmap(bmp, r.left, r.top, r.width(), r.height())
+    }
+
+    /** 透明でないところを囲む四角（まわりに 2px の余白）。全部透明なら null */
+    private fun opaqueBox(bmp: Bitmap): android.graphics.Rect? {
         val w = bmp.width
         val h = bmp.height
         val px = IntArray(w * h)
@@ -182,7 +320,7 @@ object CustomCharacters {
         val top = max(0, y0 - pad)
         val right = min(w - 1, x1 + pad)
         val bottom = min(h - 1, y1 + pad)
-        return Bitmap.createBitmap(bmp, left, top, right - left + 1, bottom - top + 1)
+        return android.graphics.Rect(left, top, right + 1, bottom + 1)
     }
 
     // ---------- 一覧に入れる・直す・消す ----------
@@ -223,10 +361,14 @@ object CustomCharacters {
     /** 消す（画像のファイルも消す） */
     fun remove(context: Context, key: String) {
         val json = readJson(context)
+        val o = json.optJSONObject(key)
         json.remove(key)
         writeJson(context, json)
-        File(dir(context), "$key.png").delete()
+        if (o != null) filesOf(o).forEach { File(context.filesDir, it).delete() }
     }
+
+    /** そのキャラが使っているファイル（custom/〇〇） */
+    private fun filesOf(o: JSONObject) = listOf("file", "fileClosed", "fileMouth").mapNotNull { k -> o.optString(k, "").ifEmpty { null } }
 
     /** 目の間の長さから目の大きさを決め、まぶたの色を目の下の肌から取る */
     private fun putFace(o: JSONObject, face: Face, bmp: Bitmap) {
@@ -270,7 +412,11 @@ object CustomCharacters {
 
     /** 一覧にない画像ファイル（取り込みの途中でやめたものなど）を消す。おそうじから呼ぶ */
     fun prune(context: Context): Long {
-        val keep = readJson(context).keys().asSequence().map { "$it.png" }.toSet() + "characters.json"
+        val json = readJson(context)
+        val keep = json.keys().asSequence()
+            .flatMap { k -> json.optJSONObject(k)?.let { filesOf(it) }.orEmpty().asSequence() }
+            .map { it.substringAfterLast('/') }
+            .toSet() + "characters.json"
         var freed = 0L
         dir(context).listFiles()?.forEach { f ->
             if (f.name !in keep) {

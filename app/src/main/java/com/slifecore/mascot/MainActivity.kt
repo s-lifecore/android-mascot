@@ -92,6 +92,23 @@ class MainActivity : AppCompatActivity() {
         if (uri != null) importCustom(uri)
     }
 
+    /** 差分の画像を 1 枚ずつ選ぶ（diffStep 枚目） */
+    private val pickDiffImage = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) {
+            promptDiffStep(diffStep) // 選ばずに戻ってきたら、同じ段階をもう一度
+        } else {
+            diffUris[diffStep] = uri
+            if (diffStep < 2) promptDiffStep(diffStep + 1) else finishDiff()
+        }
+    }
+    private val diffUris = arrayOfNulls<Uri>(3)
+    private var diffStep = 0
+
+    /** 動く画像を選ぶ */
+    private val pickAnim = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) importAnim(uri)
+    }
+
     private val pickSongs = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNullOrEmpty()) return@registerForActivityResult
         val list = prefs.songs.toMutableList()
@@ -377,9 +394,10 @@ class MainActivity : AppCompatActivity() {
         mine.addView(removeBgCheck)
         mine.addView(ui.note("背景が透明な PNG がいちばんきれいです。取り込んだあと、目と口の位置をタップすると、まばたきと口パクをします。"))
         mine.addView(ui.row(
-            ui.button("✨ 2D（準備中）", Ui.Style.OUTLINE) { comingSoon("2D", "表情の差分の画像・動く画像（GIF・WebP）・Live2D") },
+            ui.button("✨ 2D（差分・動く画像）") { choose2D() },
             ui.button("🧊 3D（準備中）", Ui.Style.OUTLINE) { comingSoon("3D", "VRM などの 3D モデル") },
         ))
+        mine.addView(ui.note("2D は、表情の差分の画像（ふつう・目を閉じた・口を開けた）を切り替えるか、動く画像（GIF・WebP）をそのまま動かします。Live2D は準備中です。"))
         myCharList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         mine.addView(myCharList)
 
@@ -616,6 +634,138 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
+    // ---------- 2D：表情の差分の画像・動く画像 ----------
+
+    private fun choose2D() {
+        AlertDialog.Builder(this)
+            .setTitle("2D のキャラ")
+            .setItems(arrayOf("🖼 表情の差分の画像（PNG・JPG）", "🎞 動く画像（GIF・WebP）", "Live2D（準備中）")) { _, which ->
+                when (which) {
+                    0 -> startDiff()
+                    1 -> startAnim()
+                    else -> comingSoon("Live2D", "Live2D のモデル（.model3.json）")
+                }
+            }
+            .setNegativeButton("閉じる", null)
+            .show()
+    }
+
+    private fun startDiff() {
+        diffUris.fill(null)
+        promptDiffStep(0)
+    }
+
+    /** 何枚目の画像を選ぶかを説明してから、画像を選んでもらう */
+    private fun promptDiffStep(step: Int) {
+        diffStep = step
+        val (title, message) = when (step) {
+            0 -> "1枚目：ふつうの画像" to "いつもの表情の画像を選んでください。"
+            1 -> "2枚目：目を閉じた画像" to "まばたき・寝ているとき・にっこりのときに使います。なければ「なしで次へ」。"
+            else -> "3枚目：口を開けた画像" to "口パク（歌う・口ずさむ）のときに使います。なければ「なしで決定」。"
+        }
+        val b = AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage("$message\n\n3枚とも、同じ大きさ・同じ位置で描いた画像にしてください（切り替えたときに、キャラがずれないように）。")
+            .setPositiveButton("画像を選ぶ") { _, _ -> pickDiffImage.launch(arrayOf("image/png", "image/jpeg", "image/webp")) }
+        when (step) {
+            0 -> b.setNegativeButton("やめる", null)
+            1 -> b.setNeutralButton("なしで次へ") { _, _ -> promptDiffStep(2) }
+            else -> b.setNeutralButton("なしで決定") { _, _ -> finishDiff() }
+        }
+        b.setCancelable(false).show()
+    }
+
+    private fun finishDiff() {
+        val uris = diffUris.toList()
+        if (uris[0] == null) return
+        val key = "custom_" + System.currentTimeMillis()
+        val removeBg = removeBgCheck.isChecked
+        Toast.makeText(this, "画像を取り込んでいます…", Toast.LENGTH_SHORT).show()
+        val app = applicationContext
+        Thread {
+            val out = try {
+                CustomCharacters.importDiff(app, uris, key, removeBg)
+            } catch (e: Exception) {
+                null
+            }
+            handler.post {
+                if (isFinishing || isDestroyed) return@post
+                if (out == null) {
+                    Toast.makeText(this, "画像を読めませんでした。PNG か JPG の画像を選んでください", Toast.LENGTH_LONG).show()
+                    return@post
+                }
+                askName { name ->
+                    CustomCharacters.saveDiff(this, key, name, hasClosed = out.getOrNull(1) != null, hasMouth = out.getOrNull(2) != null)
+                    useMyChar(key, name)
+                    renderMyChars()
+                }
+            }
+        }.start()
+    }
+
+    private fun startAnim() {
+        if (!CustomCharacters.canAnimate) {
+            AlertDialog.Builder(this)
+                .setTitle("動く画像は使えません")
+                .setMessage("動く画像は Android 9 以降で使えます。表情の差分の画像なら使えます。")
+                .setPositiveButton("わかった", null)
+                .show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("動く画像（GIF・WebP）")
+            .setMessage("背景が透明な GIF か WebP を選んでください（8MB まで）。動く画像は背景を抜かずに、そのまま使います。まばたき・口パクはせず、画像のアニメーションに、揺れと跳ねる動きを足します。")
+            .setPositiveButton("画像を選ぶ") { _, _ -> pickAnim.launch(arrayOf("image/gif", "image/webp")) }
+            .setNegativeButton("やめる", null)
+            .show()
+    }
+
+    private fun importAnim(uri: Uri) {
+        val key = "custom_" + System.currentTimeMillis()
+        val app = applicationContext
+        Thread {
+            val r = try {
+                CustomCharacters.importAnim(app, uri, key)
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+            handler.post {
+                if (isFinishing || isDestroyed) return@post
+                val file = r.getOrNull()
+                if (file == null) {
+                    Toast.makeText(this, r.exceptionOrNull()?.message ?: "画像を読めませんでした", Toast.LENGTH_LONG).show()
+                    return@post
+                }
+                askName { name ->
+                    CustomCharacters.saveAnim(this, key, name, file)
+                    useMyChar(key, name)
+                    renderMyChars()
+                }
+            }
+        }.start()
+    }
+
+    /** キャラの名前を聞く */
+    private fun askName(onName: (String) -> Unit) {
+        val input = EditText(this).apply {
+            setText(CustomCharacters.nextName(this@MainActivity))
+            setSelectAllOnFocus(true)
+            setSingleLine()
+        }
+        val box = LinearLayout(this).apply {
+            setPadding(px(20), px(8), px(20), 0)
+            addView(input, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("キャラの名前")
+            .setView(box)
+            .setPositiveButton("決定") { _, _ ->
+                onName(input.text.toString().trim().ifEmpty { CustomCharacters.nextName(this) })
+            }
+            .setCancelable(false)
+            .show()
+    }
+
     private fun askCharName(key: String, bmp: android.graphics.Bitmap, face: CustomCharacters.Face?) {
         val input = EditText(this).apply {
             setText(CustomCharacters.nextName(this@MainActivity))
@@ -667,7 +817,7 @@ class MainActivity : AppCompatActivity() {
                 orientation = LinearLayout.VERTICAL
                 setPadding(px(10), 0, 0, 0)
                 addView(ui.body(c.label, 14f).apply { maxLines = 1 })
-                addView(ui.note(if (c.swayOnly) "揺れのみ" else "まばたき・口パクあり").apply { setPadding(0, 0, 0, 0) })
+                addView(ui.note(c.motionLabel).apply { setPadding(0, 0, 0, 0) })
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             fun small(text: String, style: Ui.Style, f: () -> Unit) = ui.button(text, style, f).apply {
                 textSize = 12f
@@ -676,7 +826,7 @@ class MainActivity : AppCompatActivity() {
                 setPadding(px(10), 0, px(10), 0)
             }
             row.addView(small("出す", Ui.Style.PRIMARY) { useMyChar(c.key, c.label) })
-            row.addView(small("目と口", Ui.Style.TONAL) {
+            if (c.kind == KIND_IMAGE) row.addView(small("目と口", Ui.Style.TONAL) {
                 val bmp = Characters.loadThumbnail(this, c, 10_000) ?: return@small
                 FaceMarkDialog(this, bmp) { face ->
                     CustomCharacters.updateFace(this, c.key, face)

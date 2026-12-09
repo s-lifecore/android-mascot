@@ -55,7 +55,7 @@ class MascotView(context: Context, private val host: Host) : View(context) {
     /** 最後にさわられた（か、音楽にノっていた）ときから、どれだけたったか */
     fun idleMs(): Long = now() - lastActive
 
-    private class Loaded(val info: CharacterInfo, val bmp: Bitmap, val skin: Int?)
+    private class Loaded(val info: CharacterInfo, val bmp: Bitmap, val skin: Int?, val visual: CharacterVisual)
 
     private var cur: Loaded? = null
 
@@ -131,7 +131,17 @@ class MascotView(context: Context, private val host: Host) : View(context) {
 
     // ---------- キャラ ----------
 
-    fun setCharacter(info: CharacterInfo, bmp: Bitmap) {
+    fun setCharacter(info: CharacterInfo, visual: CharacterVisual) {
+        val bmp = visual.base
+        // 前の子の動く画像は止める
+        (cur?.visual?.anim as? android.graphics.drawable.Animatable)?.stop()
+        cur?.visual?.anim?.callback = null
+        // 動く画像は、ずっとくり返して動かす（コマが進んだら、この View を描きなおす）
+        visual.anim?.let { d ->
+            d.setBounds(0, 0, bmp.width, bmp.height)
+            d.callback = this
+            (d as? android.graphics.drawable.Animatable)?.start()
+        }
         // まぶたを塗る肌の色は、両目のあいだの色を取る
         val skin = info.skin ?: info.eyes?.let { e ->
             val sx = ((e[0].x + e[1].x) / 2).roundToInt().coerceIn(0, bmp.width - 1)
@@ -139,7 +149,7 @@ class MascotView(context: Context, private val host: Host) : View(context) {
             bmp.getPixel(sx, sy) or (0xFF shl 24)
         }
         val first = cur == null
-        cur = Loaded(info, bmp, skin)
+        cur = Loaded(info, bmp, skin, visual)
         if (!first) hop()
         invalidate()
     }
@@ -190,6 +200,10 @@ class MascotView(context: Context, private val host: Host) : View(context) {
         running = false
         Choreographer.getInstance().removeFrameCallback(frameCallback)
     }
+
+    /** 動く画像のコマが進んだとき、描きなおしてよいことにする */
+    override fun verifyDrawable(who: android.graphics.drawable.Drawable): Boolean =
+        who === cur?.visual?.anim || super.verifyDrawable(who)
 
     override fun onDetachedFromWindow() {
         stop()
@@ -549,6 +563,7 @@ class MascotView(context: Context, private val host: Host) : View(context) {
     }
     private val path = Path()
     private val rect = RectF()
+    private val frameRect = android.graphics.Rect()
     private val matrix = Matrix()
     private val pts = FloatArray(2)
     private var drawScale = 1f
@@ -580,9 +595,28 @@ class MascotView(context: Context, private val host: Host) : View(context) {
 
         canvas.save()
         canvas.concat(matrix)
-        canvas.drawBitmap(img, 0f, 0f, bmpPaint)
-        if (dHappy) drawEyes(canvas, c, 1f, 1f, true) else drawEyes(canvas, c, dEyeL, dEyeR, false)
-        drawMouth(canvas, c, dMouth, dRound)
+        val v = c.visual
+        when {
+            // 動く画像：その画像のアニメーションのまま（揺れ・跳ねるだけ足す）
+            v.anim != null -> v.anim.draw(canvas)
+            // 差分の画像：口が開いているとき・目を閉じているときは、その画像に切り替える
+            c.info.kind == KIND_DIFF -> {
+                val eyesClosed = dHappy || (dEyeL > 0.6f && dEyeR > 0.6f)
+                val frame = when {
+                    dMouth > 0.3f && v.mouth != null -> v.mouth
+                    eyesClosed && v.closed != null -> v.closed
+                    else -> img
+                }
+                frameRect.set(0, 0, img.width, img.height)
+                canvas.drawBitmap(frame, null, frameRect, bmpPaint)
+            }
+            // 1 枚の画像：まぶたと口を描き足す
+            else -> {
+                canvas.drawBitmap(img, 0f, 0f, bmpPaint)
+                if (dHappy) drawEyes(canvas, c, 1f, 1f, true) else drawEyes(canvas, c, dEyeL, dEyeR, false)
+                drawMouth(canvas, c, dMouth, dRound)
+            }
+        }
         canvas.restore()
 
         // 頭の位置（音符と吹き出しの出どころ）

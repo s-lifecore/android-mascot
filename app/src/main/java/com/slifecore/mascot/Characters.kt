@@ -28,10 +28,46 @@ data class CharacterInfo(
     val blink: Boolean = true,
     /** 自分で追加したキャラ（画像は filesDir の file にある） */
     val custom: Boolean = false,
+    /** KIND_IMAGE（1 枚の画像）・KIND_DIFF（表情の差分の画像）・KIND_ANIM（動く画像） */
+    val kind: String = KIND_IMAGE,
+    /** 差分：目を閉じた画像・口を開けた画像（なければ null） */
+    val fileClosed: String? = null,
+    val fileMouth: String? = null,
 ) {
-    val swayOnly: Boolean get() = eyes == null
+    /** まばたき・口パクをしない（目と口の位置も差分の画像もない） */
+    val swayOnly: Boolean
+        get() = when (kind) {
+            KIND_DIFF -> fileClosed == null && fileMouth == null
+            KIND_ANIM -> false
+            else -> eyes == null
+        }
     val menuLabel: String get() = if (swayOnly) "$label（揺れのみ）" else label
+
+    /** 一覧に出す、動きの説明 */
+    val motionLabel: String
+        get() = when {
+            kind == KIND_ANIM -> "動く画像"
+            kind == KIND_DIFF && !swayOnly -> "差分の画像" + listOfNotNull(
+                fileClosed?.let { "まばたき" },
+                fileMouth?.let { "口パク" },
+            ).joinToString("・", "（", "）")
+            swayOnly -> "揺れのみ"
+            else -> "まばたき・口パクあり"
+        }
 }
+
+const val KIND_IMAGE = "image"
+const val KIND_DIFF = "diff"
+const val KIND_ANIM = "anim"
+
+/** キャラの見た目（MascotView に渡す）。差分の画像・動く画像のときは、そのぶんも持つ */
+class CharacterVisual(
+    val base: Bitmap,
+    val closed: Bitmap? = null,
+    val mouth: Bitmap? = null,
+    /** 動く画像（Android 9 以降）。null なら止まった画像 */
+    val anim: android.graphics.drawable.Drawable? = null,
+)
 
 /**
  * キャラの一覧と「今日の子」の選び方。
@@ -93,6 +129,9 @@ object Characters {
                 },
                 blink = o.optBoolean("blink", true),
                 custom = custom,
+                kind = o.optString("kind", KIND_IMAGE),
+                fileClosed = o.optString("fileClosed", "").ifEmpty { null },
+                fileMouth = o.optString("fileMouth", "").ifEmpty { null },
             )
         }
     }
@@ -129,6 +168,22 @@ object Characters {
         else context.assets.open("characters/" + info.file)
 
     fun find(context: Context, key: String?): CharacterInfo? = all(context).firstOrNull { it.key == key }
+
+    /** 見た目をまとめて読む（差分の画像・動く画像も） */
+    fun loadVisual(context: Context, info: CharacterInfo): CharacterVisual {
+        val base = loadBitmap(context, info)
+        if (!info.custom) return CharacterVisual(base)
+        fun file(name: String?) = name?.let { java.io.File(context.filesDir, it) }?.takeIf { it.exists() }
+        return when (info.kind) {
+            KIND_DIFF -> CharacterVisual(
+                base,
+                closed = file(info.fileClosed)?.let { BitmapFactory.decodeFile(it.path) },
+                mouth = file(info.fileMouth)?.let { BitmapFactory.decodeFile(it.path) },
+            )
+            KIND_ANIM -> CharacterVisual(base, anim = file(info.file)?.let { CustomCharacters.decodeAnimation(it) })
+            else -> CharacterVisual(base)
+        }
+    }
 
     fun loadBitmap(context: Context, info: CharacterInfo): Bitmap =
         open(context, info).use { BitmapFactory.decodeStream(it) }
