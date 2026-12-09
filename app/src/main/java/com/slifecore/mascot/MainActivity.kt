@@ -579,7 +579,7 @@ class MainActivity : AppCompatActivity() {
         ui.setEnabled(stopSongButton, MascotService.playingName != null)
         storageText.text = ApkUpdater.storageText(this) +
             "\nこのアプリが置いているファイル：${Housekeeping.mb(Housekeeping.usedBytes(this))}。" +
-            "キャッシュはためず、アプリを開いたときと4時間ごとに、いらないものを消しています。"
+            "キャッシュはためず、アプリを開いたときと、毎日0・4・8・12・16・20時ごろに、いらないものを消しています。"
         deleteFileButton.visibility = if (ApkUpdater.storedBytes(this) > 0) View.VISIBLE else View.GONE
     }
 

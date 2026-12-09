@@ -97,6 +97,8 @@ object UpdateChecker {
         if (info == null || !info.isNewer) return
         val p = Prefs(context)
         if (p.notifiedVersion == info.version) return
+        // 夜中（0〜8 時）は鳴らさない。8 時の確認のときに知らせる（キャラの「！」はすぐ出る）
+        if (java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) < 8) return
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL, "アップデートのお知らせ", NotificationManager.IMPORTANCE_DEFAULT).apply {

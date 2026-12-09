@@ -61,7 +61,7 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putInt("restMinutes", v).apply()
 
     /**
-     * アプリを開いていないあいだ（4 時間ごとの見回り）に消した、アップデート用のファイルの大きさ。
+     * アプリを開いていないあいだ（0・4・8・12・16・20 時ごろの見回り）に消した、アップデート用のファイルの大きさ。
      * 次にアプリを開いたときに「消しておきました」と知らせて、0 に戻す。
      */
     var cleanedWhileAway: Long

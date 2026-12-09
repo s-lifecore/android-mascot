@@ -640,9 +640,6 @@ class MascotService : Service(), MascotView.Host, Life.Host {
                 Intent.ACTION_SCREEN_OFF, Intent.ACTION_SCREEN_ON -> {
                     screenOn = intent.action == Intent.ACTION_SCREEN_ON
                     life.onScreen(screenOn)
-                    if (screenOn && SystemClock.uptimeMillis() - lastUpdateCheck > 15 * 60 * 1000L) {
-                        nextUpdateCheck = SystemClock.uptimeMillis() + 5_000
-                    }
                     val v = view ?: return
                     if (screenOn && attached) v.start() else v.stop()
                     if (screenOn) scheduleReattach()
@@ -720,18 +717,28 @@ class MascotService : Service(), MascotView.Host, Life.Host {
     }
 
     /**
-     * キャラが出ているあいだ、1 時間ごとに新しい版を確かめる（最初は出してから 30 秒後）。
-     * 画面をつけたときも、前に確かめてから 15 分たっていれば確かめる。
+     * キャラが出ているあいだ、毎時 00 分に新しい版を確かめる（最初は出してから 30 秒後）。
+     * 時刻は時計（currentTimeMillis）で見るので、スマホが眠っていて 00 分を過ぎたときは、起きたときに確かめる。
      */
-    private var nextUpdateCheck = SystemClock.uptimeMillis() + 30_000
-    private var lastUpdateCheck = 0L
+    private var nextUpdateCheck = System.currentTimeMillis() + 30_000
 
     private fun maybeCheckUpdate() {
-        val now = SystemClock.uptimeMillis()
+        val now = System.currentTimeMillis()
         if (now < nextUpdateCheck) return
-        lastUpdateCheck = now
-        nextUpdateCheck = now + 60 * 60 * 1000L
-        UpdateChecker.check(this) { info -> UpdateChecker.notifyIfNeeded(this, info) }
+        nextUpdateCheck = nextTopOfHour(now)
+        UpdateChecker.check(this, force = true) { info -> UpdateChecker.notifyIfNeeded(this, info) }
+    }
+
+    /** now より後の、いちばん近い「〇時 00 分」 */
+    private fun nextTopOfHour(now: Long): Long {
+        val c = java.util.Calendar.getInstance().apply {
+            timeInMillis = now
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+            add(java.util.Calendar.HOUR_OF_DAY, 1)
+        }
+        return c.timeInMillis
     }
 
     private fun startPolling() {

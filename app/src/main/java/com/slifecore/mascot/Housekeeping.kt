@@ -15,7 +15,7 @@ import java.io.File
  * - filesDir の、このアプリが知らないファイル・フォルダ
  * - 「曲を歌わせる」で外した曲の読み取りの許可（Android 側にたまっていくため）
  *
- * アプリを開いたとき（MainActivity）と、4 時間に 1 回の見回り（UpdateJobService）で呼ぶ。
+ * アプリを開いたとき（MainActivity）と、0・4・8・12・16・20 時ごろの見回り（UpdateJobService）で呼ぶ。
  */
 object Housekeeping {
     private const val TAG = "Housekeeping"

@@ -28,10 +28,11 @@ Android 向けの「生活を共にするマスコット」アプリです。ほ
 | `Life.kt` | 暮らしの動き（時間に合わせたあいさつ・眠い／寝る、電池、休憩、通知を知らせる）と吹き出しの順番待ち |
 | `MediaListener.kt` | 通知へのアクセス。MediaSessionManager に必要なのと、通知を知らせるモードで届いた通知を `Life` に渡す |
 | `ApkUpdater.kt` | アプリの中で新しい版をダウンロードして、インストールの画面を出す。APK は `filesDir/updates` に 1 つだけ置き、新しい版で開いたら消す（消したことは画面で知らせる） |
-| `Housekeeping.kt` | おそうじ。キャッシュ・知らないファイル・使い終わった APK・外した曲の読み取りの許可を片づける（アプリを開いたとき・4 時間ごとの見回り） |
+| `Housekeeping.kt` | おそうじ。キャッシュ・知らないファイル・使い終わった APK・外した曲の読み取りの許可を片づける（アプリを開いたとき・0・4・8・12・16・20 時ごろの見回り） |
 | `UpdatedReceiver.kt` | アップデートのあと、前にキャラを出していたら同じ様子で出しなおす（`MY_PACKAGE_REPLACED`） |
 | `RestoreJobService.kt` | 「最近使ったアプリ」から消されたあと、キャラを出しなおす（`MascotService.onTaskRemoved` から予約） |
-| `UpdateJobService.kt` | アプリを閉じていても、4 時間に 1 回ほど新しい版を確かめて通知する（JobScheduler） |
+| `UpdateJobService.kt` | アプリを閉じていても、毎日 0・4・8・12・16・20 時ごろに新しい版を確かめて通知する（時刻は AlarmManager、確認は JobScheduler）。夜中（0〜8 時）に見つかった分は 8 時に知らせる。キャラが出ているあいだは、これとは別に毎時 00 分にも確かめる（`MascotService.maybeCheckUpdate`） |
+| `UpdateAlarmReceiver.kt` | 確認の時刻になったとき・再起動のあとに呼ばれ、確認の予約と次の目覚ましを入れる |
 | `MascotTileService.kt` | クイック設定のタイル |
 | `UpdateChecker.kt` | GitHub Releases の新しい版の確認と、更新をすすめる通知・モーダル（キャラの右上の「！」は `MascotView.drawBadge`） |
 | `assets/characters/` | キャラ画像と `characters.json`（デスクトップ版からコピー） |

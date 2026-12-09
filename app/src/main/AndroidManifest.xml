@@ -91,6 +91,15 @@
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
+        <!-- 新しい版を確かめる時刻（0・4・8・12・16・20 時ごろ）と、再起動のあとに目覚ましをかけなおす -->
+        <receiver
+            android:name=".UpdateAlarmReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
         <!-- アプリを閉じていても、ときどき新しい版を確かめて通知する -->
         <service
             android:name=".UpdateJobService"
