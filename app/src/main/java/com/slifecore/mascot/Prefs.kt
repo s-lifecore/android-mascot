@@ -25,9 +25,44 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putString("overrideName", v).apply()
 
     /** 一緒に聴くモード（ほかのアプリの音楽に乗る）。最初からオン */
-    var listen: Boolean
-        get() = sp.getBoolean("listen", true)
-        set(v) = sp.edit().putBoolean("listen", v).apply()
+    /**
+     * いっしょに過ごすときのモード：MODE_MUSIC（音楽を一緒に聴く）か MODE_NOTIFY（通知を知らせる）のどちらか。
+     */
+    var mode: String
+        get() = sp.getString("mode", MODE_MUSIC) ?: MODE_MUSIC
+        set(v) = sp.edit().putString("mode", v).apply()
+
+    /** 一緒に聴くモード（ほかのアプリの音楽に乗る）か */
+    val listen: Boolean get() = mode == MODE_MUSIC
+
+    /** 通知を知らせるモードか */
+    val notifyMode: Boolean get() = mode == MODE_NOTIFY
+
+    // ---------- 暮らしの動き（それぞれオン／オフ。はじめはオン） ----------
+
+    /** 時間に合わせて過ごす（あいさつ・夜は眠そう・深夜は寝る） */
+    var lifeTime: Boolean
+        get() = sp.getBoolean("lifeTime", true)
+        set(v) = sp.edit().putBoolean("lifeTime", v).apply()
+
+    /** 電池に合わせて様子が変わる（充電で喜ぶ・電池が少ないと疲れる） */
+    var lifeBattery: Boolean
+        get() = sp.getBoolean("lifeBattery", true)
+        set(v) = sp.edit().putBoolean("lifeBattery", v).apply()
+
+    /** 休憩をすすめる */
+    var lifeRest: Boolean
+        get() = sp.getBoolean("lifeRest", true)
+        set(v) = sp.edit().putBoolean("lifeRest", v).apply()
+
+    /** 休憩をすすめるまでの時間（分） */
+    var restMinutes: Int
+        get() = sp.getInt("restMinutes", 60)
+        set(v) = sp.edit().putInt("restMinutes", v).apply()
+
+    /** あいさつなど「1日1回」のことばを、最後に言った日（yyyy-MM-dd） */
+    fun saidOn(key: String): String? = sp.getString("said_$key", null)
+    fun markSaid(key: String, date: String) = sp.edit().putString("said_$key", date).apply()
 
     /** キャラの背の高さ（dp） */
     var sizeDp: Int
@@ -107,3 +142,6 @@ class Prefs(context: Context) {
         get() = sp.getLong("snoozeUntil", 0L)
         set(v) = sp.edit().putLong("snoozeUntil", v).apply()
 }
+
+const val MODE_MUSIC = "music"
+const val MODE_NOTIFY = "notify"

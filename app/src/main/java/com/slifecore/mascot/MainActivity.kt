@@ -21,6 +21,8 @@ import android.widget.Button
 import android.widget.CheckBox
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
@@ -66,7 +68,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var micRow: PermRow
     private var postRow: PermRow? = null
     private lateinit var batteryRow: PermRow
-    private lateinit var listenSwitch: SwitchCompat
+    private lateinit var modeNote: TextView
+    private lateinit var restValue: TextView
     private lateinit var doubleTapValue: TextView
     private lateinit var longPressValue: TextView
     private lateinit var charText: TextView
@@ -202,7 +205,7 @@ class MainActivity : AppCompatActivity() {
             setTextColor(ui.accent)
             setPadding(px(6), px(6), 0, 0)
         })
-        root.addView(ui.note("ミニキャラがほかのアプリの上にいて、音楽を流すと一緒にノってくれます").apply {
+        root.addView(ui.note("ミニキャラがほかのアプリの上にいて、毎日をいっしょに過ごしてくれます").apply {
             setPadding(px(6), px(2), 0, px(4))
         })
 
@@ -218,8 +221,8 @@ class MainActivity : AppCompatActivity() {
             "許可する",
         ) { ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC) }
         notifyAccessRow = permRow(
-            perms, "曲名を表示する（通知へのアクセス）",
-            "Spotify・YouTube Music などで再生中の曲名を頭の上に出します。曲名と再生状態だけを使い、通知の中身は読みません。\n" +
+            perms, "曲名・通知を知らせる（通知へのアクセス）",
+            "再生中の曲名や、届いた通知の「アプリ名と件名」を、キャラの吹き出しに出すために使います。通知の本文は使いません。\n" +
                 "許可できないときは、「アプリ情報」の右上の︙ →「制限付き設定を許可」を押してから、もう一度試してください。",
             "設定を開く",
         ) { openNotificationAccess() }
@@ -244,22 +247,55 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // 一緒に聴くモード
-        ui.header(root, "🎧", "一緒に聴く")
-        val listen = ui.card(root)
-        listenSwitch = SwitchCompat(this).apply {
-            text = "一緒に聴くモード"
-            textSize = 16f
-            setTypeface(typeface, Typeface.BOLD)
+        // いっしょに過ごす
+        ui.header(root, "🏠", "いっしょに過ごす")
+        val life = ui.card(root)
+        life.addView(ui.title("モード（どちらか1つ）", 15f))
+        val group = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
+        val musicRadio = RadioButton(this).apply {
+            id = View.generateViewId()
+            text = "🎧 音楽を一緒に聴く"
+            textSize = 15f
             setTextColor(ui.text)
-            isChecked = prefs.listen
-            setOnCheckedChangeListener { _, on ->
-                prefs.listen = on
-                MascotService.send(this@MainActivity, MascotService.ACTION_REFRESH)
-            }
         }
-        listen.addView(listenSwitch)
-        listen.addView(ui.note("Spotify・YouTube・Apple Music など、どのアプリで流した曲でも反応します。拍に合わせて左右に揺れて、曲に合わせて口ずさみます。"))
+        val notifyRadio = RadioButton(this).apply {
+            id = View.generateViewId()
+            text = "📩 通知を知らせる"
+            textSize = 15f
+            setTextColor(ui.text)
+        }
+        group.addView(musicRadio)
+        group.addView(notifyRadio)
+        group.check(if (prefs.notifyMode) notifyRadio.id else musicRadio.id)
+        life.addView(group)
+        modeNote = ui.note("")
+        life.addView(modeNote)
+        group.setOnCheckedChangeListener { _, id ->
+            prefs.mode = if (id == notifyRadio.id) MODE_NOTIFY else MODE_MUSIC
+            MascotService.send(this, MascotService.ACTION_REFRESH)
+            refreshStatus()
+        }
+
+        life.addView(ui.space(8))
+        life.addView(View(this).apply { setBackgroundColor(ui.line) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(1)))
+        life.addView(ui.space(8))
+        life.addView(lifeSwitch("🕰 時間に合わせて過ごす", prefs.lifeTime) { prefs.lifeTime = it })
+        life.addView(ui.note("朝・昼・夕方にあいさつします。夜は眠そうにして、深夜にしばらくさわらないと寝てしまいます（タップすると起きます）。"))
+        life.addView(lifeSwitch("🔋 電池に合わせて様子が変わる", prefs.lifeBattery) { prefs.lifeBattery = it })
+        life.addView(ui.note("充電を始めると喜びます。電池が少なくなると、疲れた様子で「充電してね」と言います。"))
+        life.addView(lifeSwitch("☕ 休憩をすすめる", prefs.lifeRest) { prefs.lifeRest = it })
+        restValue = ui.body("", 14f)
+        life.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(restValue, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(ui.button("変える") { pickRestMinutes() }.apply {
+                textSize = 13f
+                minHeight = px(38)
+                minimumHeight = px(38)
+            })
+        })
+        life.addView(ui.note("画面をつけたまま使い続けると、「ちょっと休憩しよう？」と声をかけます。2分以上画面を消すと、数えなおします。"))
 
         // さわったときの動き
         ui.header(root, "👆", "さわったときの動き")
@@ -267,7 +303,7 @@ class MainActivity : AppCompatActivity() {
         touch.addView(ui.note("タップすると、ぴょんと跳ねます。ドラッグすると、好きな場所に動かせます。"))
         doubleTapValue = gestureRow(touch, "ダブルタップ") { prefs.doubleTapAction = it }
         longPressValue = gestureRow(touch, "長押し") { prefs.longPressAction = it }
-        touch.addView(ui.note("「流れている音楽のアプリを開く」は、上の「曲名を表示する（通知へのアクセス）」を許可すると使えます。"))
+        touch.addView(ui.note("「流れている音楽のアプリを開く」は、上の「曲名・通知を知らせる（通知へのアクセス）」を許可すると使えます。"))
 
         // キャラ
         ui.header(root, "🎀", "キャラ")
@@ -472,6 +508,15 @@ class MainActivity : AppCompatActivity() {
         }
         fixedCheck.isChecked = fixed
         doubleTapValue.text = prefs.doubleTapAction.label
+        restValue.text = "声をかけるまで：${prefs.restMinutes}分"
+        modeNote.text = when {
+            prefs.notifyMode && !MascotService.hasNotificationAccess(this) ->
+                "⚠ 通知を知らせるには、上の「曲名・通知を知らせる（通知へのアクセス）」を許可してください。"
+            prefs.notifyMode ->
+                "通知が届くと、キャラが跳ねて「アプリ名：件名」を吹き出しで知らせます（本文は出しません）。吹き出しが出ているあいだにキャラをタップすると、その通知を開きます。音楽にはノりません。"
+            else ->
+                "Spotify・YouTube・Apple Music など、どのアプリで流した曲にも反応します。拍に合わせて左右に揺れて、曲に合わせて口ずさみます。"
+        }
         longPressValue.text = prefs.longPressAction.label
         ui.setEnabled(dailyButton, Characters.canGoBackToDaily(this))
         ui.setEnabled(stopSongButton, MascotService.playingName != null)
@@ -678,6 +723,35 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ---------- 部品 ----------
+
+    /** 暮らしの動きのオン／オフ */
+    private fun lifeSwitch(text: String, on: Boolean, save: (Boolean) -> Unit) = SwitchCompat(this).apply {
+        this.text = text
+        textSize = 15f
+        setTypeface(typeface, Typeface.BOLD)
+        setTextColor(ui.text)
+        isChecked = on
+        setPadding(0, px(6), 0, 0)
+        setOnCheckedChangeListener { _, v ->
+            save(v)
+            MascotService.send(this@MainActivity, MascotService.ACTION_REFRESH)
+        }
+    }
+
+    /** 休憩をすすめるまでの時間を選ぶ */
+    private fun pickRestMinutes() {
+        val choices = intArrayOf(30, 45, 60, 90, 120)
+        val now = choices.indexOf(prefs.restMinutes)
+        AlertDialog.Builder(this)
+            .setTitle("休憩をすすめるまでの時間")
+            .setSingleChoiceItems(choices.map { "${it}分" }.toTypedArray(), now) { d, which ->
+                prefs.restMinutes = choices[which]
+                refreshStatus()
+                d.dismiss()
+            }
+            .setNegativeButton("閉じる", null)
+            .show()
+    }
 
     /** 「ダブルタップ：〇〇　［変える］」の1行。押すと動きを選ぶダイアログが出る */
     private fun gestureRow(parent: LinearLayout, title: String, save: (GestureAction) -> Unit): TextView {

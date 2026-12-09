@@ -4,7 +4,7 @@ AI エージェント向けの説明です。人向けの説明は `README.md` �
 
 ## このアプリについて
 
-Android 向けのマスコットアプリです。ほかのアプリの上（`TYPE_APPLICATION_OVERLAY`）にミニキャラを出し、音楽に合わせて口パク・揺れ・音符を出します。
+Android 向けの「生活を共にするマスコット」アプリです。ほかのアプリの上（`TYPE_APPLICATION_OVERLAY`）にミニキャラを出し、音楽に合わせて口パク・揺れ・音符を出すほか、通知・時間・電池・休憩のことを吹き出しで知らせます。
 デスクトップ版（Electron、`s-lifecore/desktop-mascot`）の `renderer.js` の立ち絵の部分を Kotlin に移したもので、動きの数値はデスクトップ版にそろえています。
 
 - 言語は Kotlin、画面は View（Compose は使っていない）。依存は `androidx.core` と `appcompat` だけ
@@ -23,7 +23,8 @@ Android 向けのマスコットアプリです。ほかのアプリの上（`TY
 | `CharacterImagePicker.kt` | キャラを画像の一覧から選ぶダイアログ |
 | `Prefs.kt` | 設定の保存 |
 | `Gestures.kt` | ダブルタップ・長押しの種類と、割り当てられる動きの一覧（`GestureAction`） |
-| `MediaListener.kt` | 通知へのアクセスを許可してもらうためだけの空のサービス（MediaSessionManager に必要） |
+| `Life.kt` | 暮らしの動き（時間に合わせたあいさつ・眠い／寝る、電池、休憩、通知を知らせる）と吹き出しの順番待ち |
+| `MediaListener.kt` | 通知へのアクセス。MediaSessionManager に必要なのと、通知を知らせるモードで届いた通知を `Life` に渡す |
 | `ApkUpdater.kt` | アプリの中で新しい版をダウンロードして、インストールの画面を出す。APK は `filesDir/updates` に 1 つだけ置き、新しい版で開いたら消す（消したことは画面で知らせる） |
 | `UpdatedReceiver.kt` | アップデートのあと、前にキャラを出していたら同じ様子で出しなおす（`MY_PACKAGE_REPLACED`） |
 | `RestoreJobService.kt` | 「最近使ったアプリ」から消されたあと、キャラを出しなおす（`MascotService.onTaskRemoved` から予約） |
@@ -47,6 +48,9 @@ Android 向けのマスコットアプリです。ほかのアプリの上（`TY
 - 「出しておきたいか」（`Prefs.wantShown`）は「キャラを出す」で true、「しまう」で false にする。アプリが入れ替わった・止められたときは変えない（あとで出しなおすため）
 - 常駐は `START_STICKY`（止められても Android が再開する）。再開したとき（intent が null）は、`wantShown` なら前と同じ様子で出し、そうでなければすぐ止める。常駐を始める前にキャラのウィンドウを出す（Android 15 以降は、見えているウィンドウがないと裏から常駐を始められないため）
 - 動画アプリ（U-NEXT など）は、再生中にほかのアプリの重ね表示を隠すことがあり、ホームボタンで抜けたあとも Android が隠したまま戻さない端末がある。アプリからは隠されたことを知る方法がないので、ホームボタン（`ACTION_CLOSE_SYSTEM_DIALOGS`）・画面の向きの変化・画面がついた／ロックを外したときに、ウィンドウを置きなおしている（`MascotService.scheduleReattach`）
+- 「いっしょに過ごす」のモードは「音楽を一緒に聴く」か「通知を知らせる」のどちらか 1 つ（`Prefs.mode`）。暮らしの動き（時間・電池・休憩）はそれぞれオン／オフ
+- 通知を知らせるときは、アプリ名と件名（`EXTRA_TITLE`）だけを出し、本文は使わない。ロック画面で内容を隠す通知（`VISIBILITY_SECRET`）はアプリ名だけ。音の鳴らない通知・おやすみモードで止められている通知・消せない通知は知らせない
+- キャラのことばは `MascotView.say()`（あたたかい色の吹き出し）。曲名の吹き出しより前に出る。いくつも重なったら `Life` が順番に出す
 - 隠すときはウィンドウを外します（見えないウィンドウが残ると、下のアプリをタップできなくなる）
 
 ## 見た目

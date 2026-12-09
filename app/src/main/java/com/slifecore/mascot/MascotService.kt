@@ -46,7 +46,7 @@ import kotlin.math.roundToInt
  * キャラをほかのアプリの上に出し続ける常駐サービス。
  * 音の解析（一緒に聴くモード・自分の曲）と、通知の操作ボタンもここで持つ。
  */
-class MascotService : Service(), MascotView.Host {
+class MascotService : Service(), MascotView.Host, Life.Host {
 
     companion object {
         private const val TAG = "MascotService"
@@ -104,6 +104,10 @@ class MascotService : Service(), MascotView.Host {
             }
         }
 
+        /** いま動いている常駐（通知を知らせるときに、MediaListener から使う） */
+        @Volatile var instance: MascotService? = null
+            private set
+
         fun hasRecordPermission(context: Context) =
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
@@ -153,6 +157,9 @@ class MascotService : Service(), MascotView.Host {
         }
         lastOrientation = resources.configuration.orientation
         ContextCompat.registerReceiver(this, screenReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        life = Life(this, this)
+        life.start()
+        instance = this
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -219,6 +226,8 @@ class MascotService : Service(), MascotView.Host {
     }
 
     override fun onDestroy() {
+        instance = null
+        life.stop()
         running = false
         handler.removeCallbacksAndMessages(null)
         stopSong()
@@ -569,6 +578,30 @@ class MascotService : Service(), MascotView.Host {
         }
     }
 
+    // ---------- 暮らしの動き（Life） ----------
+
+    private lateinit var life: Life
+
+    override val mascotView: MascotView? get() = view
+
+    override fun isShowing() = attached && !hidden
+
+    override fun sendIntent(pi: PendingIntent) {
+        try {
+            pi.send(this, 0, null, null, null, null, Life.backgroundStartOptions())
+        } catch (e: Exception) {
+            Log.w(TAG, "sendIntent", e)
+        }
+    }
+
+    override fun onWokeUp() = life.onWokeUp()
+
+    /** 通知が届いた（MediaListener から。通知を知らせるモードのときだけ知らせる） */
+    fun onNotificationPosted(sbn: android.service.notification.StatusBarNotification, appName: String) {
+        if (!running) return
+        life.onNotification(sbn, appName)
+    }
+
     override fun openUpdate() {
         val i = Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -606,6 +639,7 @@ class MascotService : Service(), MascotView.Host {
             when (intent.action) {
                 Intent.ACTION_SCREEN_OFF, Intent.ACTION_SCREEN_ON -> {
                     screenOn = intent.action == Intent.ACTION_SCREEN_ON
+                    life.onScreen(screenOn)
                     if (screenOn && SystemClock.uptimeMillis() - lastUpdateCheck > 15 * 60 * 1000L) {
                         nextUpdateCheck = SystemClock.uptimeMillis() + 5_000
                     }
@@ -680,6 +714,7 @@ class MascotService : Service(), MascotView.Host {
             }
             maybeCheckUpdate()
             view?.setUpdateBadge(UpdateChecker.known?.isNewer == true)
+            life.tick()
             handler.postDelayed(this, 1000)
         }
     }

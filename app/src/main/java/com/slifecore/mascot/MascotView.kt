@@ -43,7 +43,17 @@ class MascotView(context: Context, private val host: Host) : View(context) {
         fun onGesture(g: Gesture)
         /** 「！」をタップしたとき：アップデートのお知らせを開く */
         fun openUpdate()
+        /** 寝ているところをタップで起こされたとき */
+        fun onWokeUp()
     }
+
+    /** 暮らしの様子（時間・電池に合わせて、MascotService が決める） */
+    enum class Mood { NORMAL, SLEEPY, ASLEEP, TIRED }
+
+    var mood = Mood.NORMAL
+
+    /** 最後にさわられた（か、音楽にノっていた）ときから、どれだけたったか */
+    fun idleMs(): Long = now() - lastActive
 
     private class Loaded(val info: CharacterInfo, val bmp: Bitmap, val skin: Int?)
 
@@ -199,10 +209,11 @@ class MascotView(context: Context, private val host: Host) : View(context) {
             steps++
         }
         if (steps == 6) acc = 0f
-        updateNotes(t0, dt, MusicState.singing || isGrooving(t0))
+        val music = MusicState.singing || isGrooving(t0)
+        updateNotes(t0, dt, music, sleeping = !music && mood == Mood.ASLEEP)
         // 待機中は 1 秒に 30 回だけ描く（電池のため）
-        val active = MusicState.singing || isGrooving(t0) || t0 < hopUntil + 400 || notes.isNotEmpty() ||
-            MusicState.label != null // 曲名を流しているあいだもなめらかに
+        val active = music || t0 < hopUntil + 400 || notes.isNotEmpty() ||
+            MusicState.label != null || isSpeaking() // 曲名・吹き出しを流しているあいだもなめらかに
         val interval = if (active) 15 else 32
         if (t0 - lastDraw >= interval) {
             lastDraw = t0
@@ -262,10 +273,18 @@ class MascotView(context: Context, private val host: Host) : View(context) {
         val hum = humming(nowMs, beat, grooving || (singing && !live))
 
         val p = pose.step(if (singing) 1f else if (grooving) 0.7f else 0f, 0.05f, 0.8f)
-        val breath = sin(t * lerp(1.5f, 2.6f, p))
+        val calm = !singing && !grooving
+        val m = if (calm) mood else Mood.NORMAL
+        // 寝ているとき・疲れているときは、ゆっくり大きく息をする
+        val breathSpeed = when (m) {
+            Mood.ASLEEP -> 0.9f
+            Mood.TIRED -> 1.1f
+            else -> lerp(1.5f, 2.6f, p)
+        }
+        val breath = sin(t * breathSpeed) * (if (m == Mood.ASLEEP) 2.2f else 1f)
 
         // たまに体を少し傾ける（待機中の「くせ」）
-        if (!singing && !grooving && nowMs > nextFidget) {
+        if (!singing && !grooving && m != Mood.ASLEEP && nowMs > nextFidget) {
             fidgetTarget = (if (Random.nextBoolean()) -1f else 1f) * (1.5f + Random.nextFloat() * 1.5f)
             fidgetUntil = nowMs + 1200 + Random.nextLong(1200)
             nextFidget = nowMs + 12000 + Random.nextLong(20000)
@@ -275,7 +294,9 @@ class MascotView(context: Context, private val host: Host) : View(context) {
         // 揺れ：待機中はほんの少し。歌うときは一定のリズム＋拍、聴いているときは拍に合わせて左右に
         val beatWave = if (singing) max(0f, sin(t * 4.4f)) else 0f
         val swayMusic = if (singing) sin(t * 2.2f) * 2.6f else swayDir * 2.2f
-        val swayTarget = lerp(sin(t * 0.8f) * 0.6f, swayMusic, p) + ln
+        // 寝ているときは、こっくりこっくり首をかしげる
+        val nod = if (m == Mood.ASLEEP) 2.5f + sin(t * 0.45f) * 1.5f else 0f
+        val swayTarget = lerp(sin(t * 0.8f) * 0.6f, swayMusic, p) + ln + nod
         dSway = sway.step(swayTarget, 0.06f, 0.8f)
 
         val kSize = charHeightPx / 380f
@@ -293,12 +314,14 @@ class MascotView(context: Context, private val host: Host) : View(context) {
         dBounce = (p * beatWave * 4f + p * k * 6f) * kSize + hopY
         val squash = p * (beatWave + k * 0.8f)
         dSx = 1f - breath * 0.004f + land * 0.6f + squash * 0.01f
-        dSy = 1f + breath * 0.008f - land - squash * 0.015f
+        dSy = 1f + breath * 0.008f - land - squash * 0.015f - (if (m == Mood.TIRED) 0.015f else 0f) // 疲れていると少ししょんぼり
 
         // 待機中の表情（曲が流れているあいだはお休み）
         if (singing || grooving) {
             lastActive = nowMs
             if (expr != null && expr!!.type != ExprType.SMILE) expr = null
+        } else if (m == Mood.ASLEEP) {
+            expr = null // 寝ているあいだは表情を変えない
         } else {
             pickIdleExpr(nowMs)
         }
@@ -310,13 +333,22 @@ class MascotView(context: Context, private val host: Host) : View(context) {
         val hp = happy.step(if (enjoying || ex.happy > 0.5f) 1f else 0f, 0.12f, 0.6f)
         val b = blinkAmount(nowMs)
         dHappy = hp > 0.5f
-        dEyeL = max(b, ex.eyeL)
-        dEyeR = max(b, ex.eyeR)
+        // 眠いとき・疲れているときは、まぶたが少し下がる。寝ているときは閉じる
+        val lid = when (m) {
+            Mood.ASLEEP -> 1f
+            Mood.SLEEPY -> 0.45f
+            Mood.TIRED -> 0.35f
+            Mood.NORMAL -> 0f
+        }
+        dEyeL = max(max(b, ex.eyeL), lid)
+        dEyeR = max(max(b, ex.eyeR), lid)
+        if (m == Mood.ASLEEP) dHappy = false
 
         // 口：自分の曲は声の大きさ。ほかのアプリの曲は拍に合わせて口ずさみ、歌声が出た瞬間はさらに開く
         val mouthTarget = when {
             singing -> if (live) level else hum
             grooving -> max(hum, min(0.85f, voice * 1.1f))
+            m == Mood.ASLEEP -> 0.06f + 0.04f * max(0f, sin(t * 0.9f)) // すうすう
             else -> ex.mouth
         }
         dMouth = clamp(mouth.step(mouthTarget, if (mouthTarget > mouth.x) 0.45f else 0.25f, 0.5f), 0f, 1f)
@@ -376,7 +408,7 @@ class MascotView(context: Context, private val host: Host) : View(context) {
         if (e != null && n < e.end) return
         expr = null
         if (n < nextExpr) return
-        val idleLong = n - lastActive > 60000
+        val idleLong = n - lastActive > 60000 || mood == Mood.SLEEPY || mood == Mood.TIRED
         val r = Random.nextFloat()
         when {
             idleLong && r < 0.35f -> startExpr(ExprType.YAWN, 2600)
@@ -455,7 +487,21 @@ class MascotView(context: Context, private val host: Host) : View(context) {
         Color.HSVToColor(floatArrayOf(160f, 0.6f, 0.8f)),
     )
 
-    private fun updateNotes(n: Long, dt: Float, active: Boolean) {
+    private fun updateNotes(n: Long, dt: Float, active: Boolean, sleeping: Boolean = false) {
+        if (sleeping && n > nextNote) {
+            // 寝ているときは「Z」がふわふわ
+            notes += Note(
+                x = 0.18f + Random.nextFloat() * 0.1f,
+                y = 0f,
+                vx = 10f + Random.nextFloat() * 6f,
+                vy = -(16f + Random.nextFloat() * 6f),
+                life = 0f,
+                max = 2.6f,
+                ch = if (Random.nextBoolean()) "z" else "Z",
+                color = Color.rgb(0x8a, 0x9c, 0xc8),
+            )
+            nextNote = n + 1300 + Random.nextLong(500)
+        }
         if (active && n > nextNote) {
             notes += Note(
                 x = (Random.nextFloat() - 0.5f) * 0.7f,
@@ -547,7 +593,8 @@ class MascotView(context: Context, private val host: Host) : View(context) {
         val headY = max(charHeightPx * 0.12f, pts[1])
 
         if (notes.isNotEmpty()) drawNotes(canvas, headX, headY, img.width * scale, kSize)
-        MusicState.label?.let { drawLabel(canvas, it, headY) }
+        if (isSpeaking()) speech?.let { drawLabel(canvas, it, headY, speechStyle = true) }
+        else MusicState.label?.let { drawLabel(canvas, it, headY) }
         if (updateBadge) {
             // キャラの右上（頭の横）
             pts[0] = img.width * 0.92f
@@ -694,6 +741,34 @@ class MascotView(context: Context, private val host: Host) : View(context) {
 
     private fun hitBadge(x: Float, y: Float) = badgeR > 0 && hypot(x - badgeX, y - badgeY) < badgeR * 1.8f
 
+    // ---------- キャラのことば（吹き出し） ----------
+
+    private var speech: String? = null
+    private var speechUntil = 0L
+    private var speechTap: (() -> Unit)? = null
+
+    /**
+     * 頭の上の吹き出しで、ひとこと話す。ms のあいだ出す（長い文は横に流れる）。
+     * onTap があれば、吹き出しが出ているあいだにキャラをタップすると呼ばれる（通知を開くなど）。
+     */
+    fun say(text: String, ms: Long, onTap: (() -> Unit)? = null, surprised: Boolean = false) {
+        speech = text
+        speechUntil = now() + ms
+        speechTap = onTap
+        hop()
+        if (!MusicState.singing && !MusicState.grooving && mood != Mood.ASLEEP) {
+            startExpr(if (surprised) ExprType.SURPRISE else ExprType.SMILE, 1300)
+        }
+        invalidate()
+    }
+
+    fun isSpeaking() = speech != null && now() < speechUntil
+
+    private fun clearSpeech() {
+        speech = null
+        speechTap = null
+    }
+
     // 曲名が長いときの横スクロール
     private var labelText: String? = null
     private var labelSince = 0L
@@ -702,8 +777,11 @@ class MascotView(context: Context, private val host: Host) : View(context) {
      * 頭の上の吹き出し（曲名）。
      * 収まらないときは、2 秒止まってから左へ流れ、ひと回りしたらまた 2 秒止まる、をくり返す。
      */
-    private fun drawLabel(canvas: Canvas, text: String, headY: Float) {
-        labelPaint.textSize = 11f * density
+    private fun drawLabel(canvas: Canvas, text: String, headY: Float, speechStyle: Boolean = false) {
+        labelPaint.textSize = (if (speechStyle) 12f else 11f) * density
+        // キャラのことば（通知・あいさつなど）は、あたたかい色の吹き出しにする
+        labelBg.color = if (speechStyle) Color.argb(245, 0xFF, 0xF4, 0xDC) else Color.argb(235, 255, 255, 255)
+        labelBorder.color = if (speechStyle) Color.argb(200, 0xF0, 0xA8, 0x50) else Color.argb(120, 0xe0, 0x70, 0x8a)
         labelBorder.strokeWidth = density
         val padX = 8f * density
         val maxW = width - padX * 2 - 4 * density
@@ -716,14 +794,14 @@ class MascotView(context: Context, private val host: Host) : View(context) {
         val tw = labelPaint.measureText(text)
         val fm = labelPaint.fontMetrics
         val th = fm.descent - fm.ascent
-        val boxH = th + 6 * density
+        val boxH = th + (if (speechStyle) 8f else 6f) * density
         val top = max(2 * density, headY - charHeightPx * 0.2f - boxH)
         val cx = width / 2f
         val boxW = min(tw, maxW)
         rect.set(cx - boxW / 2 - padX, top, cx + boxW / 2 + padX, top + boxH)
         canvas.drawRoundRect(rect, boxH / 2, boxH / 2, labelBg)
         canvas.drawRoundRect(rect, boxH / 2, boxH / 2, labelBorder)
-        val baseY = top + 3 * density - fm.ascent
+        val baseY = top + (boxH - th) / 2 - fm.ascent
         val left = cx - boxW / 2
         if (tw <= maxW) {
             canvas.drawText(text, left, baseY, labelPaint)
@@ -795,7 +873,23 @@ class MascotView(context: Context, private val host: Host) : View(context) {
                 } else if (!longPressed && hitBadge(e.x, e.y)) {
                     host.openUpdate()
                     performClick()
+                } else if (!longPressed && isSpeaking() && speechTap != null) {
+                    // 吹き出し（通知）が出ているときのタップ：その通知を開く
+                    val f = speechTap
+                    clearSpeech()
+                    lastActive = now()
+                    f?.invoke()
+                    performClick()
+                } else if (!longPressed && mood == Mood.ASLEEP && !MusicState.singing && !MusicState.grooving) {
+                    // 寝ているところをタップ：はっと起きる
+                    lastActive = now()
+                    mood = Mood.NORMAL
+                    clearSpeech()
+                    surprise()
+                    host.onWokeUp()
+                    performClick()
                 } else if (!longPressed) {
+                    if (isSpeaking()) clearSpeech() // 吹き出しはタップで閉じる
                     val t = now()
                     val isDouble = t - lastTapAt < ViewConfiguration.getDoubleTapTimeout() &&
                         hypot(e.rawX - lastTapX, e.rawY - lastTapY) < slop * 4
