@@ -21,7 +21,7 @@ object Housekeeping {
     private const val TAG = "Housekeeping"
 
     /** filesDir に置いてよいもの（これ以外は消す）。profileinstaller は Android の部品が置く小さな印 */
-    private fun known(name: String) = name == "updates" || name.startsWith("profileinstaller")
+    private fun known(name: String) = name == "updates" || name == CustomCharacters.DIR || name.startsWith("profileinstaller")
 
     /** apk：使い終わったアップデート用のファイルを消した大きさ、other：それ以外（キャッシュなど） */
     data class Result(val apk: Long, val other: Long)
@@ -35,6 +35,8 @@ object Housekeeping {
         context.filesDir.listFiles()?.forEach { f ->
             if (!known(f.name)) other += delete(f)
         }
+        // 自分のキャラ：一覧にない画像（取り込みの途中でやめたものなど）を消す
+        other += CustomCharacters.prune(context)
         releaseUnusedSongPermissions(context)
         if (apk + other > 0) Log.i(TAG, "おそうじ：APK ${apk / 1024} KB・そのほか ${other / 1024} KB を消しました")
         return Result(apk, other)

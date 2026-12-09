@@ -26,6 +26,8 @@ data class CharacterInfo(
     val skin: Int? = null,
     /** false なら、まばたきしない（もとから目を閉じている子） */
     val blink: Boolean = true,
+    /** 自分で追加したキャラ（画像は filesDir の file にある） */
+    val custom: Boolean = false,
 ) {
     val swayOnly: Boolean get() = eyes == null
     val menuLabel: String get() = if (swayOnly) "$label（揺れのみ）" else label
@@ -39,7 +41,8 @@ data class CharacterInfo(
 object Characters {
     private var cache: List<CharacterInfo>? = null
 
-    fun all(context: Context): List<CharacterInfo> {
+    /** 組み込みのキャラ（assets/characters/characters.json）。「今日の子」はこの中から選ぶ */
+    fun builtIns(context: Context): List<CharacterInfo> {
         cache?.let { return it }
         val text = context.assets.open("characters/characters.json").bufferedReader().use { it.readText() }
         val json = JSONObject(text)
@@ -47,7 +50,18 @@ object Characters {
         val keys = json.keys() // 書いてある順（Android の JSONObject は順番を保つ）
         while (keys.hasNext()) {
             val key = keys.next()
-            val o = json.getJSONObject(key)
+            list += parse(key, json.getJSONObject(key), custom = false)
+        }
+        cache = list
+        return list
+    }
+
+    /** 組み込みのキャラ＋自分で追加したキャラ */
+    fun all(context: Context): List<CharacterInfo> = builtIns(context) + CustomCharacters.list(context)
+
+    /** characters.json の 1 人分を読む（自分で追加したキャラも同じ形で保存している） */
+    fun parse(key: String, o: JSONObject, custom: Boolean): CharacterInfo {
+        run {
             val eyes = o.optJSONArray("eyes")?.let { arr ->
                 (0 until arr.length()).map { i ->
                     val p = arr.getJSONArray(i)
@@ -60,7 +74,7 @@ object Characters {
             } catch (e: IllegalArgumentException) {
                 Color.rgb(0x3a, 0x2f, 0x3d)
             }
-            list += CharacterInfo(
+            return CharacterInfo(
                 key = key,
                 label = o.optString("label", key),
                 group = o.optString("group", "そのほか"),
@@ -78,14 +92,13 @@ object Characters {
                     }
                 },
                 blink = o.optBoolean("blink", true),
+                custom = custom,
             )
         }
-        cache = list
-        return list
     }
 
-    /** グループの並び：女の子 → 男の子 → どうぶつ（知らないグループはそのあと） */
-    private val GROUP_ORDER = listOf("女の子", "男の子", "どうぶつ")
+    /** グループの並び：マイキャラ → 女の子 → 男の子 → どうぶつ（知らないグループはそのあと） */
+    private val GROUP_ORDER = listOf(CustomCharacters.GROUP, "女の子", "男の子", "どうぶつ")
 
     fun groups(context: Context): List<String> =
         all(context).map { it.group }.distinct().sortedBy { g ->
@@ -100,21 +113,26 @@ object Characters {
 
     /** 一覧用の小さな画像（高さが heightPx くらいになるように縮めて読む） */
     fun loadThumbnail(context: Context, info: CharacterInfo, heightPx: Int): Bitmap? = try {
-        val path = "characters/" + info.file
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        context.assets.open(path).use { BitmapFactory.decodeStream(it, null, bounds) }
+        open(context, info).use { BitmapFactory.decodeStream(it, null, bounds) }
         var sample = 1
         while (bounds.outHeight / (sample * 2) >= heightPx) sample *= 2
         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-        context.assets.open(path).use { BitmapFactory.decodeStream(it, null, opts) }
+        open(context, info).use { BitmapFactory.decodeStream(it, null, opts) }
     } catch (e: Exception) {
         null
     }
 
+    /** 画像を開く（組み込みは assets、自分で追加したキャラは filesDir） */
+    private fun open(context: Context, info: CharacterInfo): java.io.InputStream =
+        if (info.custom) java.io.File(context.filesDir, info.file).inputStream()
+        else context.assets.open("characters/" + info.file)
+
     fun find(context: Context, key: String?): CharacterInfo? = all(context).firstOrNull { it.key == key }
 
     fun loadBitmap(context: Context, info: CharacterInfo): Bitmap =
-        context.assets.open("characters/" + info.file).use { BitmapFactory.decodeStream(it) }
+        open(context, info).use { BitmapFactory.decodeStream(it) }
+            ?: builtIns(context).first().let { b -> context.assets.open("characters/" + b.file).use { BitmapFactory.decodeStream(it) } }
 
     fun today(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
@@ -135,7 +153,8 @@ object Characters {
         val key = when {
             p.charMode == "fixed" && p.charFixed in names -> p.charFixed
             p.overrideDate == today() && p.overrideName in names -> p.overrideName
-            else -> dailyPick(names, today())
+            // 日替わりは組み込みのキャラだけから選ぶ（デスクトップ版と同じ子になるように）
+            else -> dailyPick(builtIns(context).map { it.key }, today())
         }
         return list.first { it.key == key }
     }

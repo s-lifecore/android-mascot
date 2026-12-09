@@ -19,6 +19,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.CheckBox
+import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.RadioButton
@@ -76,6 +77,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var fixedCheck: CheckBox
     private lateinit var dailyButton: Button
     private lateinit var songList: LinearLayout
+    private lateinit var myCharList: LinearLayout
+    private lateinit var removeBgCheck: CheckBox
     private lateinit var stopSongButton: Button
     private lateinit var updateBox: LinearLayout
     private lateinit var storageText: TextView
@@ -83,6 +86,11 @@ class MainActivity : AppCompatActivity() {
     private var updateDialog: AlertDialog? = null
     private var forceUpdateDialog = false
     private var downloadNow = false
+
+    /** 自分のキャラの画像を選ぶ */
+    private val pickCharImage = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) importCustom(uri)
+    }
 
     private val pickSongs = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNullOrEmpty()) return@registerForActivityResult
@@ -349,6 +357,32 @@ class MainActivity : AppCompatActivity() {
         chars.addView(ui.full(dailyButton, 2))
         chars.addView(ui.note("ふだんは日替わりで「今日の子」が出てきます。PC のデスクトップ版と同じ日には、同じ子になります。"))
 
+        // 自分のキャラ
+        ui.header(root, "🎨", "自分のキャラ")
+        val mine = ui.card(root)
+        mine.addView(ui.note("自分の好きなキャラを出せます。自分で描いた絵や、使ってよいと許可されている絵を使ってください。"))
+        mine.addView(ui.full(ui.button("🖼 画像から追加（PNG・JPG）", Ui.Style.PRIMARY) {
+            pickCharImage.launch(arrayOf("image/png", "image/jpeg", "image/webp"))
+        }.apply {
+            textSize = 14f
+            minHeight = px(44)
+            minimumHeight = px(44)
+        }, 4))
+        removeBgCheck = CheckBox(this).apply {
+            text = "まわりの白っぽい背景を透明にする"
+            textSize = 14f
+            setTextColor(ui.text)
+            isChecked = true
+        }
+        mine.addView(removeBgCheck)
+        mine.addView(ui.note("背景が透明な PNG がいちばんきれいです。取り込んだあと、目と口の位置をタップすると、まばたきと口パクをします。"))
+        mine.addView(ui.row(
+            ui.button("✨ 2D（準備中）", Ui.Style.OUTLINE) { comingSoon("2D", "表情の差分の画像・動く画像（GIF・WebP）・Live2D") },
+            ui.button("🧊 3D（準備中）", Ui.Style.OUTLINE) { comingSoon("3D", "VRM などの 3D モデル") },
+        ))
+        myCharList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        mine.addView(myCharList)
+
         // 大きさ
         ui.header(root, "📏", "大きさ")
         val size = ui.card(root)
@@ -412,6 +446,7 @@ class MainActivity : AppCompatActivity() {
         about.addView(ui.note("0.1.12 までにブラウザでダウンロードした APK（AndroidMascot-〇〇.apk）は、このアプリからは消せません。「Files」アプリの「ダウンロード」フォルダから消してください。"))
 
         renderSongs()
+        renderMyChars()
         return scroll
     }
 
@@ -546,6 +581,124 @@ class MainActivity : AppCompatActivity() {
             "\nこのアプリが置いているファイル：${Housekeeping.mb(Housekeeping.usedBytes(this))}。" +
             "キャッシュはためず、アプリを開いたときと4時間ごとに、いらないものを消しています。"
         deleteFileButton.visibility = if (ApkUpdater.storedBytes(this) > 0) View.VISIBLE else View.GONE
+    }
+
+    // ---------- 自分のキャラ ----------
+
+    private fun comingSoon(kind: String, what: String) {
+        AlertDialog.Builder(this)
+            .setTitle("$kind のキャラは準備中です")
+            .setMessage("いま作っているところです。$what に対応する予定です。もう少し待っててね。")
+            .setPositiveButton("わかった", null)
+            .show()
+    }
+
+    /** 画像を取り込む → 目と口の位置 → 名前 → 出す */
+    private fun importCustom(uri: Uri) {
+        val key = "custom_" + System.currentTimeMillis()
+        val removeBg = removeBgCheck.isChecked
+        Toast.makeText(this, "画像を取り込んでいます…", Toast.LENGTH_SHORT).show()
+        val app = applicationContext
+        Thread {
+            val bmp = try {
+                CustomCharacters.importImage(app, uri, key, removeBg)
+            } catch (e: Exception) {
+                null
+            }
+            handler.post {
+                if (isFinishing || isDestroyed) return@post
+                if (bmp == null) {
+                    Toast.makeText(this, "画像を読めませんでした。PNG か JPG の画像を選んでください", Toast.LENGTH_LONG).show()
+                    return@post
+                }
+                FaceMarkDialog(this, bmp) { face -> askCharName(key, bmp, face) }.show()
+            }
+        }.start()
+    }
+
+    private fun askCharName(key: String, bmp: android.graphics.Bitmap, face: CustomCharacters.Face?) {
+        val input = EditText(this).apply {
+            setText(CustomCharacters.nextName(this@MainActivity))
+            setSelectAllOnFocus(true)
+            setSingleLine()
+        }
+        val box = LinearLayout(this).apply {
+            setPadding(px(20), px(8), px(20), 0)
+            addView(input, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("キャラの名前")
+            .setView(box)
+            .setPositiveButton("決定") { _, _ ->
+                val name = input.text.toString().trim().ifEmpty { CustomCharacters.nextName(this) }
+                CustomCharacters.save(this, key, name, face, bmp)
+                useMyChar(key, name)
+                renderMyChars()
+            }
+            .setCancelable(false)
+            .show()
+    }
+
+    /** 自分のキャラを出す（日替わりはお休みして、この子に固定する） */
+    private fun useMyChar(key: String, name: String) {
+        Characters.choose(this, key)
+        Characters.setFixed(this, true)
+        charChanged()
+        Toast.makeText(this, "「$name」にしました（日替わりはお休みして、この子に固定しています）", Toast.LENGTH_LONG).show()
+    }
+
+    private fun renderMyChars() {
+        myCharList.removeAllViews()
+        val list = CustomCharacters.list(this)
+        if (list.isEmpty()) return
+        myCharList.addView(ui.title("追加したキャラ", 14f).apply { setPadding(0, px(10), 0, 0) })
+        for (c in list) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(px(10), px(6), px(8), px(6))
+                background = ui.rounded(ui.surfaceTint, 16f)
+            }
+            row.addView(ImageView(this).apply {
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                setImageBitmap(Characters.loadThumbnail(this@MainActivity, c, px(56)))
+            }, LinearLayout.LayoutParams(px(40), px(56)))
+            row.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(px(10), 0, 0, 0)
+                addView(ui.body(c.label, 14f).apply { maxLines = 1 })
+                addView(ui.note(if (c.swayOnly) "揺れのみ" else "まばたき・口パクあり").apply { setPadding(0, 0, 0, 0) })
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            fun small(text: String, style: Ui.Style, f: () -> Unit) = ui.button(text, style, f).apply {
+                textSize = 12f
+                minHeight = px(34)
+                minimumHeight = px(34)
+                setPadding(px(10), 0, px(10), 0)
+            }
+            row.addView(small("出す", Ui.Style.PRIMARY) { useMyChar(c.key, c.label) })
+            row.addView(small("目と口", Ui.Style.TONAL) {
+                val bmp = Characters.loadThumbnail(this, c, 10_000) ?: return@small
+                FaceMarkDialog(this, bmp) { face ->
+                    CustomCharacters.updateFace(this, c.key, face)
+                    charChanged()
+                    renderMyChars()
+                }.show()
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = px(4) })
+            row.addView(small("消す", Ui.Style.OUTLINE) {
+                AlertDialog.Builder(this)
+                    .setTitle("「${c.label}」を消しますか？")
+                    .setMessage("取り込んだ画像も消えます（もとの画像は残ります）。")
+                    .setPositiveButton("消す") { _, _ ->
+                        if (Characters.current(this).key == c.key) Characters.backToDaily(this)
+                        CustomCharacters.remove(this, c.key)
+                        charChanged()
+                        renderMyChars()
+                    }
+                    .setNegativeButton("やめる", null)
+                    .show()
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = px(4) })
+            myCharList.addView(ui.full(row, 6))
+        }
     }
 
     private fun charChanged() {
