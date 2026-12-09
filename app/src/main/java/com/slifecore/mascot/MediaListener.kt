@@ -2,8 +2,10 @@ package com.slifecore.mascot
 
 import android.app.Notification
 import android.app.NotificationManager
+import android.content.pm.ApplicationInfo
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import androidx.core.os.BundleCompat
 
 /**
  * 「通知へのアクセス」を許可してもらうためのサービス。
@@ -33,11 +35,22 @@ class MediaListener : NotificationListenerService() {
         svc.onNotificationPosted(sbn, appName(sbn))
     }
 
-    /** 通知を出したアプリの名前（通知の中に入っている情報から取る） */
-    private fun appName(sbn: StatusBarNotification): String = try {
-        Notification.Builder.recoverBuilder(this, sbn.notification).loadHeaderAppName().toString()
-    } catch (e: Exception) {
-        sbn.packageName.substringAfterLast('.')
+    /**
+     * 通知を出したアプリの名前。
+     * まず通知の中に入っているアプリの情報から取り、だめならアプリの一覧（ホーム画面に出るアプリ）から取る。
+     */
+    private fun appName(sbn: StatusBarNotification): String {
+        try {
+            val info = sbn.notification?.extras?.let { BundleCompat.getParcelable(it, "android.appInfo", ApplicationInfo::class.java) }
+            if (info != null) return packageManager.getApplicationLabel(info).toString()
+        } catch (e: Exception) {
+            // 次の方法へ
+        }
+        return try {
+            packageManager.getApplicationLabel(packageManager.getApplicationInfo(sbn.packageName, 0)).toString()
+        } catch (e: Exception) {
+            sbn.packageName.substringAfterLast('.')
+        }
     }
 
     companion object {

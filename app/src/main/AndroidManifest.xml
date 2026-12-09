@@ -20,6 +20,14 @@
     <!-- 「電池の最適化」から外してもらい、「すべて消去」などで止められにくくする -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
+    <!-- 通知を出したアプリの名前を知るため（ホーム画面に出るアプリだけが見える） -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
