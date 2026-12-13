@@ -132,6 +132,36 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("hiddenSaved", false)
         set(v) = sp.edit().putBoolean("hiddenSaved", v).apply()
 
+    // ---------- いっしょに撮る ----------
+
+    /** 前のカメラ（自撮り）で撮るか */
+    var camFront: Boolean
+        get() = sp.getBoolean("camFront", true)
+        set(v) = sp.edit().putBoolean("camFront", v).apply()
+
+    /** 撮る瞬間のポーズ：CAM_POSE_SMILE・CAM_POSE_JUMP・CAM_POSE_NONE */
+    var camPose: String
+        get() = sp.getString("camPose", CAM_POSE_SMILE) ?: CAM_POSE_SMILE
+        set(v) = sp.edit().putString("camPose", v).apply()
+
+    /** タイマー（秒）。0 ならすぐ */
+    var camTimer: Int
+        get() = sp.getInt("camTimer", 3)
+        set(v) = sp.edit().putInt("camTimer", v).apply()
+
+    /** 撮影画面のキャラの背の高さ（dp） */
+    var camSizeDp: Int
+        get() = sp.getInt("camSizeDp", 200)
+        set(v) = sp.edit().putInt("camSizeDp", v).apply()
+
+    /** 撮影画面のキャラの場所（写る範囲の幅・高さに対する割合）。-1 なら右下 */
+    var camX: Float
+        get() = sp.getFloat("camX", -1f)
+        set(v) = sp.edit().putFloat("camX", v).apply()
+    var camY: Float
+        get() = sp.getFloat("camY", -1f)
+        set(v) = sp.edit().putFloat("camY", v).apply()
+
     /** 新しい版を最後に確かめた時刻 */
     var lastUpdateCheck: Long
         get() = sp.getLong("lastUpdateCheck", 0L)
@@ -150,6 +180,10 @@ class Prefs(context: Context) {
         get() = sp.getLong("snoozeUntil", 0L)
         set(v) = sp.edit().putLong("snoozeUntil", v).apply()
 }
+
+const val CAM_POSE_SMILE = "smile"
+const val CAM_POSE_JUMP = "jump"
+const val CAM_POSE_NONE = "none"
 
 const val MODE_MUSIC = "music"
 const val MODE_NOTIFY = "notify"

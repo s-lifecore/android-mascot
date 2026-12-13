@@ -7,7 +7,7 @@ AI エージェント向けの説明です。人向けの説明は `README.md` �
 Android 向けの「生活を共にするマスコット」アプリです。ほかのアプリの上（`TYPE_APPLICATION_OVERLAY`）にミニキャラを出し、音楽に合わせて口パク・揺れ・音符を出すほか、通知・時間・電池・休憩のことを吹き出しで知らせます。
 デスクトップ版（Electron、`s-lifecore/desktop-mascot`）の `renderer.js` の立ち絵の部分を Kotlin に移したもので、動きの数値はデスクトップ版にそろえています。
 
-- 言語は Kotlin、画面は View（Compose は使っていない）。依存は `androidx.core` と `appcompat` だけ
+- 言語は Kotlin、画面は View（Compose は使っていない）。依存は `androidx.core`・`appcompat` と、いっしょに撮る（カメラ）のための CameraX（`camera-core`・`camera-camera2`・`camera-lifecycle`・`camera-view`）だけ
 - minSdk 26 / targetSdk 35
 
 ## ファイル構成
@@ -22,6 +22,7 @@ Android 向けの「生活を共にするマスコット」アプリです。ほ
 | `Characters.kt` | キャラ一覧の読み込み・並び順・小さな画像と「今日の子」の選び方 |
 | `CharacterImagePicker.kt` | キャラを画像の一覧から選ぶダイアログ |
 | `CustomCharacters.kt` | 自分で追加したキャラ（マイキャラ）。1 枚の画像・表情の差分の画像・動く画像（GIF・WebP）の取り込み（背景を透明にする・まわりを切る・縮める）と、`filesDir/custom/` への保存 |
+| `CameraActivity.kt` | キャラといっしょに写真を撮る画面（CameraX）。写る範囲は 3:4、見えているとおりにキャラを重ねて「フォト」の「スマホマスコット」に保存。開いているあいだ、常駐のキャラは `ACTION_TEMP_HIDE` で引っこめる |
 | `FaceMarkDialog.kt` | 自分のキャラの目と口の位置を、画像をタップして教えてもらうダイアログ |
 | `Prefs.kt` | 設定の保存 |
 | `Gestures.kt` | ダブルタップ・長押しの種類と、割り当てられる動きの一覧（`GestureAction`） |

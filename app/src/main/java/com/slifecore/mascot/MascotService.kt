@@ -60,6 +60,9 @@ class MascotService : Service(), MascotView.Host, Life.Host {
         const val ACTION_PLAY = "com.slifecore.mascot.PLAY"
         const val ACTION_STOP_SONG = "com.slifecore.mascot.STOP_SONG"
         const val ACTION_RESET_POSITION = "com.slifecore.mascot.RESET_POSITION"
+        /** 撮影画面を開いているあいだだけ、画面の上のキャラを引っこめる（「隠す」の設定は変えない） */
+        const val ACTION_TEMP_HIDE = "com.slifecore.mascot.TEMP_HIDE"
+        const val ACTION_TEMP_SHOW = "com.slifecore.mascot.TEMP_SHOW"
         /** アップデートのあとなどに、前と同じ様子（出す・隠す）に戻す */
         const val ACTION_RESTORE = "com.slifecore.mascot.RESTORE"
         const val EXTRA_URI = "uri"
@@ -199,6 +202,14 @@ class MascotService : Service(), MascotView.Host, Life.Host {
                 playSong(uri?.let { Uri.parse(it) }, intent?.getStringExtra(EXTRA_NAME) ?: "曲")
             }
             ACTION_STOP_SONG -> stopSong()
+            ACTION_TEMP_HIDE -> {
+                tempHidden = true
+                removeView()
+            }
+            ACTION_TEMP_SHOW -> {
+                tempHidden = false
+                if (!hidden) attachView()
+            }
             ACTION_RESET_POSITION -> {
                 prefs.posX = -1
                 prefs.posY = -1
@@ -357,10 +368,13 @@ class MascotService : Service(), MascotView.Host, Life.Host {
         if (!hidden) attachView()
     }
 
+    /** 撮影画面を開いているあいだ（ACTION_TEMP_HIDE〜ACTION_TEMP_SHOW） */
+    private var tempHidden = false
+
     private fun attachView() {
         val v = view ?: return
         val p = lp ?: return
-        if (attached) return
+        if (attached || tempHidden) return
         try {
             wm.addView(v, p)
             attached = true
@@ -470,6 +484,13 @@ class MascotService : Service(), MascotView.Host, Life.Host {
             GestureAction.RANDOM -> {
                 Characters.random(this)
                 refresh()
+            }
+            GestureAction.CAMERA -> {
+                try {
+                    startActivity(Intent(this, CameraActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (e: Exception) {
+                    Log.w(TAG, "camera", e)
+                }
             }
             GestureAction.HIDE -> {
                 setHidden(true)

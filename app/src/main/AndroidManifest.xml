@@ -13,6 +13,15 @@
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- 新しい版があるか GitHub に確認する -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- キャラといっしょに写真を撮る -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Android 9 以前は、写真を「フォト」に保存するのに必要 -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
+    <uses-feature
+        android:name="android.hardware.camera.any"
+        android:required="false" />
     <!-- スマホを再起動しても、新しい版の確認の予約を続ける -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- アプリの中でダウンロードした新しい版を、インストールの画面に渡す -->
@@ -45,6 +54,13 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- キャラといっしょに写真を撮る画面（縦向き） -->
+        <activity
+            android:name=".CameraActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.Mascot" />
 
         <service
             android:name=".MascotService"

@@ -976,6 +976,12 @@ class MascotView(context: Context, private val host: Host) : View(context) {
     }
 
     /** アプリを2つ目に開いたときなど、「ここにいるよ」と知らせる */
+    /** 写真を撮る瞬間のポーズ */
+    fun smile() {
+        lastActive = now()
+        startExpr(ExprType.SMILE, 1600)
+    }
+
     fun surprise() {
         hop()
         startExpr(ExprType.SURPRISE, 1300)

@@ -401,6 +401,49 @@ class MainActivity : AppCompatActivity() {
         myCharList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         mine.addView(myCharList)
 
+        // いっしょに撮る
+        ui.header(root, "📸", "いっしょに撮る")
+        val cam = ui.card(root)
+        cam.addView(ui.note("カメラの映像にキャラを立たせて、いっしょに写真を撮れます。"))
+        cam.addView(ui.full(ui.button("📸 撮影画面を開く", Ui.Style.PRIMARY) {
+            startActivity(Intent(this, CameraActivity::class.java))
+        }, 4))
+        choiceRow(cam, "カメラ", { if (prefs.camFront) "前（自撮り）" else "後ろ" }) { v ->
+            prefs.camFront = !prefs.camFront
+            v()
+        }
+        choiceRow(cam, "撮る瞬間のポーズ", { poseLabel(prefs.camPose) }) { v ->
+            val poses = listOf(CAM_POSE_SMILE, CAM_POSE_JUMP, CAM_POSE_NONE)
+            AlertDialog.Builder(this)
+                .setTitle("撮る瞬間のポーズ")
+                .setSingleChoiceItems(poses.map { poseLabel(it) }.toTypedArray(), poses.indexOf(prefs.camPose)) { d, which ->
+                    prefs.camPose = poses[which]
+                    v()
+                    d.dismiss()
+                }
+                .setNegativeButton("閉じる", null)
+                .show()
+        }
+        choiceRow(cam, "タイマー", { if (prefs.camTimer == 0) "すぐ撮る" else "${prefs.camTimer}秒" }) { v ->
+            val list = CameraActivity.TIMERS
+            AlertDialog.Builder(this)
+                .setTitle("タイマー")
+                .setSingleChoiceItems(list.map { if (it == 0) "すぐ撮る" else "${it}秒" }.toTypedArray(), list.indexOf(prefs.camTimer)) { d, which ->
+                    prefs.camTimer = list[which]
+                    v()
+                    d.dismiss()
+                }
+                .setNegativeButton("閉じる", null)
+                .show()
+        }
+        cam.addView(ui.full(ui.button("キャラの大きさ・場所をもとに戻す", Ui.Style.OUTLINE) {
+            prefs.camX = -1f
+            prefs.camY = -1f
+            prefs.camSizeDp = 200
+            Toast.makeText(this, "撮影画面のキャラを、右下・ふつうの大きさに戻しました", Toast.LENGTH_SHORT).show()
+        }, 8))
+        cam.addView(ui.note("キャラの大きさと場所は、撮影画面のバーとドラッグで変えられます（次に開いたときも同じところに出ます）。撮った写真は「フォト」の「${CameraActivity.ALBUM}」に保存します。"))
+
         // 大きさ
         ui.header(root, "📏", "大きさ")
         val size = ui.card(root)
@@ -1065,6 +1108,33 @@ class MainActivity : AppCompatActivity() {
             save(v)
             MascotService.send(this@MainActivity, MascotService.ACTION_REFRESH)
         }
+    }
+
+    private fun poseLabel(p: String) = when (p) {
+        CAM_POSE_JUMP -> "ジャンプ"
+        CAM_POSE_NONE -> "そのまま"
+        else -> "にっこり"
+    }
+
+    /** 「タイトル：いまの値　［変える］」の 1 行。onClick には、値の表示を更新する関数が渡る */
+    private fun choiceRow(parent: LinearLayout, title: String, value: () -> String, onClick: (refresh: () -> Unit) -> Unit) {
+        val line = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(px(14), px(8), px(8), px(8))
+            background = ui.rounded(ui.surfaceTint, 16f)
+        }
+        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        texts.addView(ui.note(title).apply { setPadding(0, 0, 0, 0) })
+        val v = ui.title(value(), 15f)
+        texts.addView(v)
+        line.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        line.addView(ui.button("変える") { onClick { v.text = value() } }.apply {
+            textSize = 13f
+            minHeight = px(38)
+            minimumHeight = px(38)
+        })
+        parent.addView(ui.full(line, 8))
     }
 
     /** 休憩をすすめるまでの時間を選ぶ */

@@ -15,6 +15,7 @@ enum class GestureAction(val key: String, val label: String) {
     PREV("prev", "前の曲へ"),
     OPEN_PLAYER("openPlayer", "流れている音楽のアプリを開く"),
     RANDOM("random", "キャラをランダムで替える"),
+    CAMERA("camera", "キャラといっしょに撮る"),
     HIDE("hide", "キャラを隠す"),
     ;
 
